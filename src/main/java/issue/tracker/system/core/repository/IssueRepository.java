@@ -28,6 +28,9 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      *                       (например {@code "%bug%"}), или {@code null} для любого
      * @return подходящие issues, упорядоченные по due date, затем по id
      */
+    @EntityGraph(attributePaths = {
+            "author.user", "author.project", "assignee.user", "assignee.project", "project", "status.project"
+    })
     @Query("""
             select i from Issue i
             left join i.assignee assignee
@@ -52,6 +55,9 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * @param projectId id проекта
      * @return issues с установленным {@code deletedAt}
      */
+    @EntityGraph(attributePaths = {
+            "author.user", "author.project", "assignee.user", "assignee.project", "project", "status.project"
+    })
     List<Issue> findByProjectIdAndDeletedAtNotNull(Long projectId);
 
     /**
@@ -65,13 +71,28 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
 
     /**
      * Возвращает активную (не в корзине) issue по id с данными автора,
-     * исполнителя, проекта и статуса для карточки.
+     * исполнителя, проекта, статуса и жизненного цикла для карточки и переходов.
      *
      * @param id id issue
      * @return issue, пусто, когда она не найдена или лежит в корзине
      */
     @EntityGraph(attributePaths = {
-            "author.user", "author.project", "assignee.user", "assignee.project", "project", "status.project"
+            "author.user", "author.project", "assignee.user", "assignee.project",
+            "project", "status.project", "status.lifecycle"
     })
     Optional<Issue> findByIdAndDeletedAtNull(Long id);
+
+    /**
+     * Возвращает issue по id (включая находящиеся в корзине) вместе со связями
+     * для проверки прав, восстановления статуса и маппинга в DTO.
+     *
+     * @param id id issue
+     * @return issue или пустой результат
+     */
+    @Override
+    @EntityGraph(attributePaths = {
+            "author.user", "author.project", "assignee.user", "assignee.project",
+            "project", "status.project", "status.lifecycle"
+    })
+    Optional<Issue> findById(Long id);
 }

@@ -199,7 +199,7 @@ class IssueServiceTest {
                 .thenReturn(Optional.of(devMembership));
 
         assertThatThrownBy(() -> issueService.edit(developer, 300L, new IssueService.EditCommand(
-                "New title", null, null, null, null, null, null, null)))
+                "New title", null, null, null, null, null, null, null, null)))
                 .isInstanceOf(ForbiddenOperationException.class)
                 .hasMessageContaining("только созданные ими");
     }
@@ -218,10 +218,114 @@ class IssueServiceTest {
                         .allowRoles(Set.of(ProjectRole.PROJECT_LEAD)).build()));
 
         Issue edited = issueService.edit(developer, 300L, new IssueService.EditCommand(
-                "New title", null, null, null, null, null, null, 12L));
+                "New title", null, null, null, null, null, null, 12L, null));
 
         assertThat(edited.getTitle()).isEqualTo("New title");
         assertThat(edited.getStatus()).isEqualTo(done);
+    }
+
+    @Test
+    void edit_clearsAssigneeWhenRequested() {
+        Issue own = issue(devMembership, todo);
+        own.setAssignee(devMembership);
+        when(issueRepository.findByIdAndDeletedAtNull(300L)).thenReturn(Optional.of(own));
+        when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(100L, 1L))
+                .thenReturn(Optional.of(devMembership));
+
+        Issue edited = issueService.edit(developer, 300L, new IssueService.EditCommand(
+                null, null, null, null, null, null, null, null, true));
+
+        assertThat(edited.getAssignee()).isNull();
+    }
+
+    @Test
+    void edit_rejectsSettingAndClearingAssigneeTogether() {
+        Issue own = issue(devMembership, todo);
+        when(issueRepository.findByIdAndDeletedAtNull(300L)).thenReturn(Optional.of(own));
+        when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(100L, 1L))
+                .thenReturn(Optional.of(devMembership));
+
+        assertThatThrownBy(() -> issueService.edit(developer, 300L, new IssueService.EditCommand(
+                null, null, null, null, null, null, 100L, null, true)))
+                .isInstanceOf(RuleViolationException.class)
+                .hasMessageContaining("одновременно");
+    }
+
+    @Test
+    void edit_validatesTransitionBeforeMutatingIssueFields() {
+        Issue own = issue(devMembership, todo);
+        own.setTitle("Original");
+        when(issueRepository.findByIdAndDeletedAtNull(300L)).thenReturn(Optional.of(own));
+        when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(100L, 1L))
+                .thenReturn(Optional.of(devMembership));
+        when(statusRepository.findByIdAndDeletedAtNull(12L)).thenReturn(Optional.of(done));
+        when(transitionRepository.findByLifecycleIdAndFromIdAndToId(2L, 11L, 12L)).thenReturn(List.of());
+        when(transitionRepository.findByLifecycleIdAndFromIdAndToId(2L, 12L, 11L)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> issueService.edit(developer, 300L, new IssueService.EditCommand(
+                "Changed", null, null, null, null, null, null, 12L, null)))
+                .isInstanceOf(RuleViolationException.class)
+                .hasMessageContaining("не разрешён");
+        assertThat(own.getTitle()).isEqualTo("Original");
+    }
+
+    @Test
+    void changeStatus_rejectsNullTargetStatus() {
+        Issue own = issue(devMembership, todo);
+        when(issueRepository.findByIdAndDeletedAtNull(300L)).thenReturn(Optional.of(own));
+        when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(100L, 1L))
+                .thenReturn(Optional.of(devMembership));
+
+        assertThatThrownBy(() -> issueService.changeStatus(developer, 300L, null))
+                .isInstanceOf(RuleViolationException.class)
+                .hasMessageContaining("Целевой статус");
+    }
+
+    @Test
+    void changeStatus_keepsSameStatusWithoutTransitionEdge() {
+        Issue own = issue(devMembership, todo);
+        when(issueRepository.findByIdAndDeletedAtNull(300L)).thenReturn(Optional.of(own));
+        when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(100L, 1L))
+                .thenReturn(Optional.of(devMembership));
+
+        Issue updated = issueService.changeStatus(developer, 300L, 11L);
+
+        assertThat(updated.getStatus()).isEqualTo(todo);
+    }
+
+    @Test
+    void trash_filtersByTitleLikeAndShowsLeadAllIssues() {
+        Membership foreignAuthor = Membership.builder().id(203L).user(stranger).project(project)
+                .role(ProjectRole.DEVELOPER).build();
+        Issue own = issue(devMembership, todo);
+        own.setTitle("Fix login");
+        own.setDeletedAt(Instant.parse("2026-01-11T00:00:00Z"));
+        Issue foreign = issue(foreignAuthor, todo);
+        foreign.setId(301L);
+        foreign.setTitle("Update login screen");
+        foreign.setDeletedAt(Instant.parse("2026-01-12T00:00:00Z"));
+        Issue other = issue(foreignAuthor, todo);
+        other.setId(302L);
+        other.setTitle("Database index");
+        other.setDeletedAt(Instant.parse("2026-01-13T00:00:00Z"));
+        when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(100L, 1L))
+                .thenReturn(Optional.of(leadMembership));
+        when(issueRepository.findByProjectIdAndDeletedAtNotNull(1L)).thenReturn(List.of(own, foreign, other));
+
+        List<Issue> visible = issueService.trash(developer, 1L, "LOGIN");
+
+        assertThat(visible).containsExactly(foreign, own);
+    }
+
+    @Test
+    void restore_rejectsUnauthorizedUserBeforeCheckingTrashState() {
+        Issue own = issue(devMembership, todo);
+        when(issueRepository.findById(300L)).thenReturn(Optional.of(own));
+        when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(777L, 1L))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> issueService.restore(stranger, 300L, null))
+                .isInstanceOf(ForbiddenOperationException.class);
     }
 
     @Test

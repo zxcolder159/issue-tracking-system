@@ -15,7 +15,9 @@ import java.time.Instant;
  * @param dueDate новая дата окончания, равная дате начала или более поздняя
  * @param assigneeUserId id пользователя, которого нужно назначить из активных участников проекта
  * @param targetStatusId id целевого статуса для разрешённого роли пользователя перехода
+ * @param clearAssignee {@code true}, чтобы снять текущего исполнителя задачи
  */
 public record EditIssueRequest(String title, String description, String type, String priority,
-                               Instant startDate, Instant dueDate, Long assigneeUserId, Long targetStatusId) {
+                               Instant startDate, Instant dueDate, Long assigneeUserId,
+                               Long targetStatusId, Boolean clearAssignee) {
 }

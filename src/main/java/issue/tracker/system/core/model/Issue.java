@@ -16,6 +16,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.OptimisticLockType;
+import org.hibernate.annotations.OptimisticLocking;
 
 import java.time.Instant;
 
@@ -23,6 +26,8 @@ import java.time.Instant;
  * Рабочий элемент проекта. Автор и assignee — участия (пользователь в
  * проекте), поэтому сохраняют смысл даже после того, как assignee покидает
  * проект. Удаление — soft delete: issue попадает в корзину на 7 дней.
+ * При сохранении Hibernate сверяет исходные значения полей, чтобы
+ * параллельный запрос не применил изменения к устаревшему состоянию.
  */
 @Getter
 @Setter
@@ -31,14 +36,18 @@ import java.time.Instant;
 @Builder
 @Entity
 @Table(name = "issues")
+@DynamicUpdate
+@OptimisticLocking(type = OptimisticLockType.ALL)
 public class Issue {
+
+    public static final int SHORT_TEXT_LIMIT = 255;
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "issue_seq_gen")
     @SequenceGenerator(name = "issue_seq_gen", sequenceName = "issue_seq")
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = SHORT_TEXT_LIMIT)
     private String title;
 
     /** Свободное описание с ограниченным Markdown (жирный, курсив, ссылки). */
@@ -46,11 +55,11 @@ public class Issue {
     private String description;
 
     /** Значение типа (Bug, Task, Story...); словарь значений — вопрос конкретного заказчика. */
-    @Column(nullable = false)
+    @Column(nullable = false, length = SHORT_TEXT_LIMIT)
     private String type;
 
     /** Значение приоритета (Critical, High...); словарь значений — вопрос конкретного заказчика. */
-    @Column(nullable = false)
+    @Column(nullable = false, length = SHORT_TEXT_LIMIT)
     private String priority;
 
     /** Начало рабочего окна; {@link #dueDate} не может быть раньше него. */

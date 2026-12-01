@@ -16,9 +16,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -26,9 +28,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
@@ -229,6 +233,47 @@ class IssueControllerIntegrationTest {
                         .with(httpBasic(fixture.devEmail(), RAW_PASSWORD)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Fix login"));
+    }
+
+    @Test
+    void editIssue_rejectsTextThatExceedsDatabaseColumnLength() throws Exception {
+        String body = """
+                {"title": "Should not save", "priority": "%s"}
+                """.formatted("a".repeat(256));
+
+        mockMvc.perform(patch("/api/issues/{id}", fixture.devIssueId())
+                        .with(httpBasic(fixture.devEmail(), RAW_PASSWORD))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail", containsString("Priority")));
+
+        mockMvc.perform(get("/api/issues/{id}", fixture.devIssueId())
+                        .with(httpBasic(fixture.devEmail(), RAW_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Fix login"));
+    }
+
+    @Test
+    void editIssue_doesNotOverwriteConcurrentStatusChange() throws Exception {
+        TransactionTemplate concurrent = new TransactionTemplate(transactionTemplate.getTransactionManager());
+        concurrent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
+            Issue staleIssue = entityManager.find(Issue.class, fixture.devIssueId());
+            concurrent.executeWithoutResult(otherStatus -> {
+                Issue currentIssue = entityManager.find(Issue.class, fixture.devIssueId());
+                currentIssue.setStatus(entityManager.getReference(Status.class, fixture.inProgressStatusId()));
+            });
+            staleIssue.setTitle("Concurrent edit");
+        })).isInstanceOf(OptimisticLockingFailureException.class);
+
+        mockMvc.perform(get("/api/issues/{id}", fixture.devIssueId())
+                        .with(httpBasic(fixture.devEmail(), RAW_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Fix login"))
+                .andExpect(jsonPath("$.status.id").value(fixture.inProgressStatusId()));
     }
 
     @Test
@@ -452,6 +497,20 @@ class IssueControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].id").value(fixture.devIssueId()));
+    }
+
+    @Test
+    void listIssues_searchesForLiteralTitleCharacters() throws Exception {
+        transactionTemplate.executeWithoutResult(status ->
+                entityManager.find(Issue.class, fixture.devIssueId()).setTitle("Fix 50%_Login"));
+
+        for (String query : List.of("%", "_", "  %_login  ")) {
+            mockMvc.perform(get("/api/projects/{projectId}/issues", fixture.projectId())
+                            .param("titleLike", query)
+                            .with(httpBasic(fixture.qaEmail(), RAW_PASSWORD)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[*].id", contains(fixture.devIssueId().intValue())));
+        }
     }
 
     private User persistUser(String name, String email, String encodedPassword, SystemRole role) {

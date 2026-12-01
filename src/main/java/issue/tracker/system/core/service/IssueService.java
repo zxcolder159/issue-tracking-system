@@ -66,9 +66,8 @@ public class IssueService {
     public List<Issue> findIssues(User actor, Long projectId, Filter filter) {
         accessService.requireProjectAccess(actor, projectId);
         Filter f = filter == null ? Filter.none() : filter;
-        String titlePattern = f.titleLike() == null || f.titleLike().isBlank()
-                ? null : "%" + f.titleLike().strip() + "%";
-        return issueRepository.findActive(projectId, f.assigneeUserId(), f.priority(), f.type(), titlePattern);
+        String titleSubstring = isBlank(f.titleLike()) ? null : f.titleLike().strip();
+        return issueRepository.findActive(projectId, f.assigneeUserId(), f.priority(), f.type(), titleSubstring);
     }
 
     /**
@@ -162,6 +161,9 @@ public class IssueService {
         if (isBlank(command.type()) || isBlank(command.priority())) {
             throw new RuleViolationException("Type и Priority обязательны");
         }
+        String title = normalizeShortText(command.title(), "Название");
+        String type = normalizeShortText(command.type(), "Type");
+        String priority = normalizeShortText(command.priority(), "Priority");
         Membership assignee = command.assigneeUserId() == null ? null
                 : requireActiveMembership(command.assigneeUserId(), command.projectId());
         List<Status> statuses = statusRepository.findByLifecycleIdAndDeletedAtNullOrderByOrderAscIdAsc(
@@ -170,10 +172,10 @@ public class IssueService {
             throw new RuleViolationException("В проекте нет ни одного статуса — сначала настройте lifecycle");
         }
         return issueRepository.save(Issue.builder()
-                .title(command.title().strip())
+                .title(title)
                 .description(command.description())
-                .type(command.type().strip())
-                .priority(command.priority().strip())
+                .type(type)
+                .priority(priority)
                 .startDate(command.startDate())
                 .dueDate(command.dueDate())
                 .author(author)
@@ -206,13 +208,12 @@ public class IssueService {
         if (command == null) {
             throw new RuleViolationException("Данные для редактирования issue обязательны");
         }
-        String normalizedTitle = null;
-        if (command.title() != null) {
-            if (command.title().isBlank()) {
-                throw new RuleViolationException("Название issue не может быть пустым");
-            }
-            normalizedTitle = command.title().strip();
+        String title = normalizeShortText(command.title(), "Название");
+        if (command.title() != null && title == null) {
+            throw new RuleViolationException("Название issue не может быть пустым");
         }
+        String type = normalizeShortText(command.type(), "Type");
+        String priority = normalizeShortText(command.priority(), "Priority");
         Instant startDate = command.startDate() != null ? command.startDate() : issue.getStartDate();
         Instant dueDate = command.dueDate() != null ? command.dueDate() : issue.getDueDate();
         validateDates(startDate, dueDate);
@@ -228,17 +229,17 @@ public class IssueService {
                 ? resolveTransitionTarget(actor, issue, command.targetStatusId())
                 : null;
 
-        if (normalizedTitle != null) {
-            issue.setTitle(normalizedTitle);
+        if (title != null) {
+            issue.setTitle(title);
         }
         if (command.description() != null) {
             issue.setDescription(command.description());
         }
-        if (!isBlank(command.type())) {
-            issue.setType(command.type().strip());
+        if (type != null) {
+            issue.setType(type);
         }
-        if (!isBlank(command.priority())) {
-            issue.setPriority(command.priority().strip());
+        if (priority != null) {
+            issue.setPriority(priority);
         }
         issue.setStartDate(startDate);
         issue.setDueDate(dueDate);
@@ -427,6 +428,18 @@ public class IssueService {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private static String normalizeShortText(String value, String fieldName) {
+        if (isBlank(value)) {
+            return null;
+        }
+        String normalized = value.strip();
+        if (normalized.codePointCount(0, normalized.length()) > Issue.SHORT_TEXT_LIMIT) {
+            throw new RuleViolationException("Поле «%s» должно содержать не более %d символов"
+                    .formatted(fieldName, Issue.SHORT_TEXT_LIMIT));
+        }
+        return normalized;
     }
 
     /**

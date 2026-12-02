@@ -8,3 +8,8 @@ export interface Project {
   name: string
   key: string
 }
+
+export interface Status {
+  id: number
+  name: string
+}

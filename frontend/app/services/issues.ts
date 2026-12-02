@@ -45,6 +45,31 @@ export const issuesApi = {
     const response = await $fetch(`/api/projects/${projectId}/statuses`)
     return namedEntity.array().parse(response).map(status => status.name)
   },
+  async allowedStatuses(id: number) {
+    const response = await $fetch(`/api/issues/${id}/statuses`)
+    return namedEntity.array().parse(response)
+  },
+  async update(id: number, input: CreateIssueInput) {
+    const { projectId, ...body } = createIssueSchema.parse(input)
+    const csrf = await $fetch<{ headerName: string; token: string }>('/api/csrf')
+    return issueResponse.parse(await $fetch(`/api/issues/${id}`, {
+      method: 'PATCH',
+      headers: { [csrf.headerName]: csrf.token },
+      body: { ...body, clearAssignee: body.assigneeUserId === null },
+    }))
+  },
+  async changeStatus(id: number, targetStatusId: number) {
+    const csrf = await $fetch<{ headerName: string; token: string }>('/api/csrf')
+    return issueResponse.parse(await $fetch(`/api/issues/${id}/status`, {
+      method: 'PATCH', headers: { [csrf.headerName]: csrf.token }, body: { targetStatusId },
+    }))
+  },
+  async remove(id: number) {
+    const csrf = await $fetch<{ headerName: string; token: string }>('/api/csrf')
+    await $fetch(`/api/issues/${id}`, {
+      method: 'DELETE', headers: { [csrf.headerName]: csrf.token },
+    })
+  },
   async create(values: CreateIssueInput) {
     const { projectId, ...body } = createIssueSchema.parse(values)
     const csrf = await $fetch<{ headerName: string; token: string }>('/api/csrf')

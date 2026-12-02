@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Stream;
 
 /**
@@ -65,9 +66,8 @@ public class IssueService {
     public List<Issue> findIssues(User actor, Long projectId, Filter filter) {
         accessService.requireProjectAccess(actor, projectId);
         Filter f = filter == null ? Filter.none() : filter;
-        String titlePattern = f.titleLike() == null || f.titleLike().isBlank()
-                ? null : "%" + f.titleLike().strip() + "%";
-        return issueRepository.findActive(projectId, f.assigneeUserId(), f.priority(), f.type(), titlePattern);
+        String titleSubstring = isBlank(f.titleLike()) ? null : f.titleLike().strip();
+        return issueRepository.findActive(projectId, f.assigneeUserId(), f.priority(), f.type(), titleSubstring);
     }
 
     /**
@@ -146,6 +146,9 @@ public class IssueService {
      */
     @Transactional
     public Issue create(User actor, CreateCommand command) {
+        if (command == null || command.projectId() == null) {
+            throw new RuleViolationException("Данные для создания issue и проект обязательны");
+        }
         Membership author = membershipRepository
                 .findByUserIdAndProjectIdAndDeletedAtNull(actor.getId(), command.projectId())
                 .orElseThrow(() -> new ForbiddenOperationException(actor.getSystemRole() == SystemRole.ADMIN
@@ -158,6 +161,9 @@ public class IssueService {
         if (isBlank(command.type()) || isBlank(command.priority())) {
             throw new RuleViolationException("Type и Priority обязательны");
         }
+        String title = normalizeShortText(command.title(), "Название");
+        String type = normalizeShortText(command.type(), "Type");
+        String priority = normalizeShortText(command.priority(), "Priority");
         Membership assignee = command.assigneeUserId() == null ? null
                 : requireActiveMembership(command.assigneeUserId(), command.projectId());
         List<Status> statuses = statusRepository.findByLifecycleIdAndDeletedAtNullOrderByOrderAscIdAsc(
@@ -166,10 +172,10 @@ public class IssueService {
             throw new RuleViolationException("В проекте нет ни одного статуса — сначала настройте lifecycle");
         }
         return issueRepository.save(Issue.builder()
-                .title(command.title().strip())
+                .title(title)
                 .description(command.description())
-                .type(command.type().strip())
-                .priority(command.priority().strip())
+                .type(type)
+                .priority(priority)
                 .startDate(command.startDate())
                 .dueDate(command.dueDate())
                 .author(author)
@@ -183,7 +189,7 @@ public class IssueService {
      * UC-27: частичное обновление issue. Поля со значением {@code null}
      * остаются без изменений; даты проверяются как комбинация старых
      * и новых значений; смена статуса должна следовать правилам перехода
-     * для роли actor.
+     * для роли actor; флаг {@code clearAssignee} снимает текущего исполнителя.
      *
      * @param actor   действующий пользователь: Project Lead и admin могут
      *                изменять любую issue, Developer и QA — только свою
@@ -191,38 +197,59 @@ public class IssueService {
      * @param command поля для изменения, {@code null} означает «оставить текущее значение»
      * @return обновлённая issue
      * @throws RuleViolationException когда передан пустой title, объединённые
-     *         даты противоречивы, assignee не участник проекта или смена
-     *         статуса нарушает правила переходов
+     *         даты противоречивы, assignee не участник проекта, одновременно
+     *         переданы {@code assigneeUserId} и {@code clearAssignee=true},
+     *         либо смена статуса нарушает правила переходов
      */
     @Transactional
     public Issue edit(User actor, Long issueId, EditCommand command) {
         Issue issue = requireActiveIssue(issueId);
         accessService.requireCanEditIssue(actor, issue);
-        if (command.title() != null) {
-            if (command.title().isBlank()) {
-                throw new RuleViolationException("Название issue не может быть пустым");
-            }
-            issue.setTitle(command.title().strip());
+        if (command == null) {
+            throw new RuleViolationException("Данные для редактирования issue обязательны");
+        }
+        String title = normalizeShortText(command.title(), "Название");
+        if (command.title() != null && title == null) {
+            throw new RuleViolationException("Название issue не может быть пустым");
+        }
+        String type = normalizeShortText(command.type(), "Type");
+        String priority = normalizeShortText(command.priority(), "Priority");
+        Instant startDate = command.startDate() != null ? command.startDate() : issue.getStartDate();
+        Instant dueDate = command.dueDate() != null ? command.dueDate() : issue.getDueDate();
+        validateDates(startDate, dueDate);
+
+        boolean clearAssignee = Boolean.TRUE.equals(command.clearAssignee());
+        if (clearAssignee && command.assigneeUserId() != null) {
+            throw new RuleViolationException("Нельзя одновременно назначить и снять исполнителя");
+        }
+        Membership newAssignee = command.assigneeUserId() != null
+                ? requireActiveMembership(command.assigneeUserId(), issue.getProject().getId())
+                : null;
+        Status targetStatus = command.targetStatusId() != null
+                ? resolveTransitionTarget(actor, issue, command.targetStatusId())
+                : null;
+
+        if (title != null) {
+            issue.setTitle(title);
         }
         if (command.description() != null) {
             issue.setDescription(command.description());
         }
-        if (!isBlank(command.type())) {
-            issue.setType(command.type().strip());
+        if (type != null) {
+            issue.setType(type);
         }
-        if (!isBlank(command.priority())) {
-            issue.setPriority(command.priority().strip());
+        if (priority != null) {
+            issue.setPriority(priority);
         }
-        Instant startDate = command.startDate() != null ? command.startDate() : issue.getStartDate();
-        Instant dueDate = command.dueDate() != null ? command.dueDate() : issue.getDueDate();
-        validateDates(startDate, dueDate);
         issue.setStartDate(startDate);
         issue.setDueDate(dueDate);
-        if (command.assigneeUserId() != null) {
-            issue.setAssignee(requireActiveMembership(command.assigneeUserId(), issue.getProject().getId()));
+        if (clearAssignee) {
+            issue.setAssignee(null);
+        } else if (newAssignee != null) {
+            issue.setAssignee(newAssignee);
         }
-        if (command.targetStatusId() != null) {
-            applyTransition(actor, issue, command.targetStatusId());
+        if (targetStatus != null) {
+            issue.setStatus(targetStatus);
         }
         return issue;
     }
@@ -237,14 +264,17 @@ public class IssueService {
      * @param issueId        id issue
      * @param targetStatusId id целевого статуса в том же lifecycle
      * @return обновлённая issue
-     * @throws RuleViolationException когда статусы не связаны ребром
-     *         или роль actor не может им пользоваться
+     * @throws RuleViolationException когда {@code targetStatusId} не указан,
+     *         статусы не связаны ребром или роль actor не может им пользоваться
      */
     @Transactional
     public Issue changeStatus(User actor, Long issueId, Long targetStatusId) {
         Issue issue = requireActiveIssue(issueId);
         accessService.requireCanEditIssue(actor, issue);
-        applyTransition(actor, issue, targetStatusId);
+        if (targetStatusId == null) {
+            throw new RuleViolationException("Целевой статус обязателен");
+        }
+        issue.setStatus(resolveTransitionTarget(actor, issue, targetStatusId));
         return issue;
     }
 
@@ -275,13 +305,30 @@ public class IssueService {
      */
     @Transactional(readOnly = true)
     public List<Issue> trash(User actor, Long projectId) {
+        return trash(actor, projectId, null);
+    }
+
+    /**
+     * UC-31: issues проекта в корзине с необязательным поиском по названию.
+     * Developer и QA видят только созданные ими issues, Project Lead и admin — все.
+     *
+     * @param actor     действующий пользователь, любой участник проекта или admin
+     * @param projectId id проекта
+     * @param titleLike подстрока названия без учёта регистра или {@code null}
+     * @return подходящие issues в корзине, упорядоченные от недавно удалённых к старым
+     */
+    @Transactional(readOnly = true)
+    public List<Issue> trash(User actor, Long projectId, String titleLike) {
         ProjectRole role = accessService.requireProjectRole(actor, projectId);
-        List<Issue> trashed = issueRepository.findByProjectIdAndDeletedAtNotNull(projectId);
-        if (role == ProjectRole.PROJECT_LEAD) {
-            return trashed;
-        }
-        return trashed.stream()
-                .filter(issue -> issue.getAuthor().getUser().getId().equals(actor.getId()))
+        String query = titleLike == null || titleLike.isBlank()
+                ? null : titleLike.strip().toLowerCase(Locale.ROOT);
+        return issueRepository.findByProjectIdAndDeletedAtNotNull(projectId).stream()
+                .filter(issue -> role == ProjectRole.PROJECT_LEAD
+                        || issue.getAuthor().getUser().getId().equals(actor.getId()))
+                .filter(issue -> query == null
+                        || (issue.getTitle() != null && issue.getTitle().toLowerCase(Locale.ROOT).contains(query)))
+                .sorted(Comparator.comparing(Issue::getDeletedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(Issue::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
     }
 
@@ -304,10 +351,10 @@ public class IssueService {
     public Issue restore(User actor, Long issueId, Long targetStatusId) {
         Issue issue = issueRepository.findById(issueId)
                 .orElseThrow(() -> new NotFoundException("Issue %d не найдена".formatted(issueId)));
+        accessService.requireCanEditIssue(actor, issue);
         if (issue.getDeletedAt() == null) {
             throw new RuleViolationException("Issue не находится в корзине");
         }
-        accessService.requireCanEditIssue(actor, issue);
         if (issue.getStatus().getDeletedAt() != null) {
             if (targetStatusId == null) {
                 throw new RuleViolationException(
@@ -325,9 +372,9 @@ public class IssueService {
         return issue;
     }
 
-    private void applyTransition(User actor, Issue issue, Long targetStatusId) {
+    private Status resolveTransitionTarget(User actor, Issue issue, Long targetStatusId) {
         if (targetStatusId.equals(issue.getStatus().getId())) {
-            return;
+            return issue.getStatus();
         }
         Status from = issue.getStatus();
         Status target = statusRepository.findByIdAndDeletedAtNull(targetStatusId)
@@ -351,7 +398,7 @@ public class IssueService {
                     "Роли %s не разрешён переход «%s» → «%s»"
                             .formatted(role, from.getName(), target.getName()));
         }
-        issue.setStatus(target);
+        return target;
     }
 
     private Issue requireActiveIssue(Long issueId) {
@@ -381,6 +428,18 @@ public class IssueService {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private static String normalizeShortText(String value, String fieldName) {
+        if (isBlank(value)) {
+            return null;
+        }
+        String normalized = value.strip();
+        if (normalized.codePointCount(0, normalized.length()) > Issue.SHORT_TEXT_LIMIT) {
+            throw new RuleViolationException("Поле «%s» должно содержать не более %d символов"
+                    .formatted(fieldName, Issue.SHORT_TEXT_LIMIT));
+        }
+        return normalized;
     }
 
     /**
@@ -431,8 +490,10 @@ public class IssueService {
      * @param dueDate        новая дата окончания
      * @param assigneeUserId новый assignee, активный участник проекта
      * @param targetStatusId новый статус, должен быть достижим по разрешённому переходу
+     * @param clearAssignee  {@code true}, чтобы снять текущего исполнителя
      */
     public record EditCommand(String title, String description, String type, String priority,
-                              Instant startDate, Instant dueDate, Long assigneeUserId, Long targetStatusId) {
+                              Instant startDate, Instant dueDate, Long assigneeUserId,
+                              Long targetStatusId, Boolean clearAssignee) {
     }
 }

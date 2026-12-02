@@ -3,6 +3,7 @@ package issue.tracker.system.api.controller;
 import issue.tracker.system.core.exception.ForbiddenOperationException;
 import issue.tracker.system.core.exception.NotFoundException;
 import issue.tracker.system.core.exception.RuleViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -32,6 +33,13 @@ public class IssueExceptionHandler {
     @ExceptionHandler(ForbiddenOperationException.class)
     public ProblemDetail forbidden(ForbiddenOperationException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, exception.getMessage());
+    }
+
+    /** Возвращает конфликт при попытке сохранить изменения в устаревшей карточке. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ProblemDetail concurrentUpdate() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "Задача уже изменилась. Обновите карточку и повторите действие");
     }
 
     /**

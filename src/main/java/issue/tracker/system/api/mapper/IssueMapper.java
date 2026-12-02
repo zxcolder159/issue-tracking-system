@@ -50,6 +50,14 @@ public interface IssueMapper {
     IssueDto toIssueDto(Issue issue);
 
     /**
+     * Преобразует список задач для отображения на доске, в списке или в корзине.
+     *
+     * @param issues задачи, возвращённые сервисом
+     * @return список карточек задач в порядке исходного списка
+     */
+    List<IssueDto> toIssueDtos(List<Issue> issues);
+
+    /**
      * Преобразует участие в проекте для карточки задачи или списка исполнителей.
      *
      * @param membership участие пользователя в проекте

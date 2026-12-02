@@ -1,9 +1,11 @@
 package issue.tracker.system.api.controller;
 
+import issue.tracker.system.api.dto.ChangeStatusRequest;
 import issue.tracker.system.api.dto.CreateIssueRequest;
 import issue.tracker.system.api.dto.EditIssueRequest;
 import issue.tracker.system.api.dto.IssueDto;
 import issue.tracker.system.api.dto.MembershipDto;
+import issue.tracker.system.api.dto.RestoreIssueRequest;
 import issue.tracker.system.api.dto.StatusDto;
 import issue.tracker.system.api.dto.UserSummaryDto;
 import issue.tracker.system.api.mapper.IssueMapper;
@@ -20,13 +22,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.util.List;
 
 /**
- * REST API карточки задачи для сценариев UC-24, UC-26, UC-27 и UC-30.
+ * REST API работы с задачами для сценариев UC-21..24, UC-26..27 и UC-29..32.
  * Spring Security передаёт контроллеру действующего пользователя, а {@link IssueService}
  * проверяет права на операции и применяет правила проекта. Доменные ошибки преобразует
  * {@link IssueExceptionHandler}.
@@ -44,10 +47,26 @@ public class IssueController {
         return token;
     }
 
+    /**
+     * Возвращает активные задачи проекта с необязательными фильтрами (UC-21..23).
+     *
+     * @param actor          действующий пользователь с доступом к проекту
+     * @param projectId      id проекта
+     * @param assigneeUserId необязательный фильтр по id пользователя-исполнителя
+     * @param priority       необязательный фильтр по точному значению приоритета
+     * @param type           необязательный фильтр по точному значению типа
+     * @param titleLike      необязательный фильтр по подстроке названия
+     * @return активные задачи проекта
+     */
     @GetMapping("/projects/{projectId}/issues")
     public List<IssueDto> listIssues(@AuthenticationPrincipal(expression = "actor") User actor,
-                                     @PathVariable Long projectId) {
-        return issueService.findIssues(actor, projectId, null).stream().map(issueMapper::toIssueDto).toList();
+                                     @PathVariable Long projectId,
+                                     @RequestParam(required = false) Long assigneeUserId,
+                                     @RequestParam(required = false) String priority,
+                                     @RequestParam(required = false) String type,
+                                     @RequestParam(required = false) String titleLike) {
+        IssueService.Filter filter = new IssueService.Filter(assigneeUserId, priority, type, titleLike);
+        return issueMapper.toIssueDtos(issueService.findIssues(actor, projectId, filter));
     }
 
     @GetMapping("/projects/{projectId}/statuses")
@@ -103,6 +122,23 @@ public class IssueController {
     }
 
     /**
+     * Переводит задачу в целевой статус по разрешённому для роли пользователя
+     * двунаправленному переходу жизненного цикла (UC-29).
+     *
+     * @param actor   действующий пользователь с правом редактирования задачи
+     * @param issueId id задачи
+     * @param request тело запроса с id целевого статуса
+     * @return карточка задачи с обновлённым статусом
+     */
+    @PatchMapping("/issues/{issueId}/status")
+    public IssueDto changeStatus(@AuthenticationPrincipal(expression = "actor") User actor,
+                                 @PathVariable Long issueId,
+                                 @RequestBody(required = false) ChangeStatusRequest request) {
+        Long targetStatusId = request != null ? request.targetStatusId() : null;
+        return issueMapper.toIssueDto(issueService.changeStatus(actor, issueId, targetStatusId));
+    }
+
+    /**
      * Возвращает варианты исполнителя для формы создания или редактирования задачи.
      * Для назначения клиент передаёт {@link UserSummaryDto#id() id пользователя}
      * из поля {@link MembershipDto#user() user}.
@@ -143,5 +179,38 @@ public class IssueController {
     public IssueDto moveToTrash(@AuthenticationPrincipal(expression = "actor") User actor,
                                 @PathVariable Long issueId) {
         return issueMapper.toIssueDto(issueService.moveToTrash(actor, issueId));
+    }
+
+    /**
+     * Возвращает задачи проекта в корзине (UC-31). Developer и QA видят только
+     * созданные ими задачи, Project Lead и системный admin — все.
+     *
+     * @param actor     действующий пользователь с доступом к проекту
+     * @param projectId id проекта
+     * @param titleLike необязательный фильтр по подстроке названия
+     * @return задачи в корзине, доступные пользователю
+     */
+    @GetMapping("/projects/{projectId}/issues/trash")
+    public List<IssueDto> trash(@AuthenticationPrincipal(expression = "actor") User actor,
+                                @PathVariable Long projectId,
+                                @RequestParam(required = false) String titleLike) {
+        return issueMapper.toIssueDtos(issueService.trash(actor, projectId, titleLike));
+    }
+
+    /**
+     * Восстанавливает задачу из корзины обратно на доску (UC-32). Если исходный
+     * статус был удалён из жизненного цикла, требуется передать запасной статус.
+     *
+     * @param actor   действующий пользователь с правом редактирования задачи
+     * @param issueId id задачи в корзине
+     * @param request необязательное тело с запасным статусом восстановления
+     * @return восстановленная карточка задачи с {@code deletedAt = null}
+     */
+    @PostMapping("/issues/{issueId}/restore")
+    public IssueDto restore(@AuthenticationPrincipal(expression = "actor") User actor,
+                            @PathVariable Long issueId,
+                            @RequestBody(required = false) RestoreIssueRequest request) {
+        Long targetStatusId = request != null ? request.targetStatusId() : null;
+        return issueMapper.toIssueDto(issueService.restore(actor, issueId, targetStatusId));
     }
 }

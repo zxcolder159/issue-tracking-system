@@ -31,6 +31,7 @@ public interface TransitionRepository extends JpaRepository<Transition, Long> {
      * @param toId        id целевого статуса
      * @return подходящие рёбра, пусто, когда статусы так не связаны
      */
+    @EntityGraph(attributePaths = "allowRoles")
     List<Transition> findByLifecycleIdAndFromIdAndToId(Long lifecycleId, Long fromId, Long toId);
 
     /**

@@ -24,10 +24,12 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * @param assigneeUserId id пользователя-assignee или {@code null} для любого
      * @param priority       точное значение priority или {@code null} для любого
      * @param type           точное значение type или {@code null} для любого
-     * @param titlePattern   паттерн {@code LIKE} в нижнем регистре для заголовка
-     *                       (например {@code "%bug%"}), или {@code null} для любого
+     * @param titleSubstring подстрока заголовка без учёта регистра или {@code null} для любого
      * @return подходящие issues, упорядоченные по due date, затем по id
      */
+    @EntityGraph(attributePaths = {
+            "author.user", "author.project", "assignee.user", "assignee.project", "project", "status.project"
+    })
     @Query("""
             select i from Issue i
             left join i.assignee assignee
@@ -36,14 +38,14 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
               and (:assigneeUserId is null or assigneeUser.id = :assigneeUserId)
               and (:priority is null or i.priority = :priority)
               and (:type is null or i.type = :type)
-              and (:titlePattern is null or lower(i.title) like lower(cast(:titlePattern as string)))
+              and (:titleSubstring is null or locate(lower(cast(:titleSubstring as string)), lower(i.title)) > 0)
             order by i.dueDate asc, i.id asc
             """)
     List<Issue> findActive(@Param("projectId") Long projectId,
                            @Param("assigneeUserId") Long assigneeUserId,
                            @Param("priority") String priority,
                            @Param("type") String type,
-                           @Param("titlePattern") String titlePattern);
+                           @Param("titleSubstring") String titleSubstring);
 
     /**
      * Возвращает все issues проекта, лежащие в корзине. Фильтрацию видимости
@@ -52,6 +54,9 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * @param projectId id проекта
      * @return issues с установленным {@code deletedAt}
      */
+    @EntityGraph(attributePaths = {
+            "author.user", "author.project", "assignee.user", "assignee.project", "project", "status.project"
+    })
     List<Issue> findByProjectIdAndDeletedAtNotNull(Long projectId);
 
     /**
@@ -65,13 +70,28 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
 
     /**
      * Возвращает активную (не в корзине) issue по id с данными автора,
-     * исполнителя, проекта и статуса для карточки.
+     * исполнителя, проекта, статуса и жизненного цикла для карточки и переходов.
      *
      * @param id id issue
      * @return issue, пусто, когда она не найдена или лежит в корзине
      */
     @EntityGraph(attributePaths = {
-            "author.user", "author.project", "assignee.user", "assignee.project", "project", "status.project"
+            "author.user", "author.project", "assignee.user", "assignee.project",
+            "project", "status.project", "status.lifecycle"
     })
     Optional<Issue> findByIdAndDeletedAtNull(Long id);
+
+    /**
+     * Возвращает issue по id (включая находящиеся в корзине) вместе со связями
+     * для проверки прав, восстановления статуса и маппинга в DTO.
+     *
+     * @param id id issue
+     * @return issue или пустой результат
+     */
+    @Override
+    @EntityGraph(attributePaths = {
+            "author.user", "author.project", "assignee.user", "assignee.project",
+            "project", "status.project", "status.lifecycle"
+    })
+    Optional<Issue> findById(Long id);
 }

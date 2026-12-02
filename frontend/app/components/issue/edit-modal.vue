@@ -82,7 +82,7 @@ u-modal(
   description="Update issue details."
   :dismissible="!saving"
   :close="!saving"
-  :ui="{ content: 'sm:max-w-3xl', footer: 'justify-end' }"
+  :ui="{ content: 'sm:max-w-5xl', footer: 'justify-end' }"
 )
   template(#body)
     div(class="space-y-6")

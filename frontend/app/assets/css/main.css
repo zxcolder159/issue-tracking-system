@@ -7,3 +7,14 @@
 
 html, body, #__nuxt { width: 100%; min-width: 0; }
 button:not(:disabled) { cursor: pointer; }
+
+::view-transition-group(*) {
+  animation-duration: 180ms;
+  animation-timing-function: ease-out;
+}
+
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}

@@ -33,10 +33,28 @@ export function useIssues(projectId: MaybeRefOrGetter<number>) {
     return issue
   }
 
+  function replace(issue: Issue) {
+    data.value = { ...data.value, issues: data.value.issues.map(item => item.id === issue.id ? issue : item) }
+  }
+
+  async function update(id: number, input: CreateIssueInput) {
+    replace(await issuesApi.update(id, input))
+  }
+
+  async function changeStatus(id: number, targetStatusId: number) {
+    replace(await issuesApi.changeStatus(id, targetStatusId))
+  }
+
+  async function remove(id: number) {
+    await issuesApi.remove(id)
+    data.value = { ...data.value, issues: data.value.issues.filter(issue => issue.id !== id) }
+  }
+
   return {
     issues: computed(() => data.value.issues),
     members: computed(() => data.value.members),
     statuses: computed(() => data.value.statuses),
-    loading, error, refresh, create,
+    loading, error, refresh, create, update, changeStatus, remove,
+    allowedStatuses: issuesApi.allowedStatuses,
   }
 }

@@ -4,6 +4,7 @@ import issue.tracker.system.core.exception.NotFoundException;
 import issue.tracker.system.core.exception.RuleViolationException;
 import issue.tracker.system.core.model.Issue;
 import issue.tracker.system.core.model.Lifecycle;
+import issue.tracker.system.core.model.Project;
 import issue.tracker.system.core.model.ProjectRole;
 import issue.tracker.system.core.model.Status;
 import issue.tracker.system.core.model.Transition;
@@ -14,13 +15,16 @@ import issue.tracker.system.core.repository.StatusRepository;
 import issue.tracker.system.core.repository.TransitionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Управление lifecycle: статусы — упорядоченные колонки доски,
@@ -35,11 +39,36 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class LifecycleService {
 
+    private static final List<String> DEFAULT_STATUSES = List.of("To Do", "In Progress", "In Review", "Done");
+
     private final LifecycleRepository lifecycleRepository;
     private final StatusRepository statusRepository;
     private final TransitionRepository transitionRepository;
     private final IssueRepository issueRepository;
     private final AccessService accessService;
+
+    @Transactional
+    public void initialize(Project project) {
+        Lifecycle lifecycle = lifecycleRepository.save(Lifecycle.builder().project(project).build());
+        Status previous = null;
+        for (String name : DEFAULT_STATUSES) {
+            int order = previous == null ? 0 : previous.getOrder() + 1;
+            Status status = saveStatus(lifecycle, name, order);
+            if (previous != null) {
+                saveTransition(lifecycle, previous, status, EnumSet.allOf(ProjectRole.class));
+            }
+            previous = status;
+        }
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Workflow getWorkflow(User actor, Long projectId) {
+        Long lifecycleId = getLifecycle(actor, projectId).getId();
+        return new Workflow(activeStatuses(lifecycleId), transitionRepository.findByLifecycleIdOrderByIdAsc(lifecycleId));
+    }
+
+    public record Workflow(List<Status> statuses, List<Transition> transitions) {
+    }
 
     /**
      * UC-13: возвращает lifecycle проекта со статусами и переходами.
@@ -80,40 +109,50 @@ public class LifecycleService {
      * @param connectToStatusIds id статусов, с которыми создать переходы,
      *                           может быть {@code null} или пустым — тогда переходов нет
      * @param allowedRoles     роли, которым разрешено пользоваться созданными переходами,
-     *                         может быть {@code null} для «пока никого»
+     *                         обязательны, если указаны связанные статусы
      * @return сохранённый статус
      * @throws RuleViolationException когда название пустое
      */
     @Transactional
     public Status createStatus(User actor, Long projectId, String name,
                                Set<Long> connectToStatusIds, Set<ProjectRole> allowedRoles) {
-        accessService.requireLead(actor, projectId);
-        if (name == null || name.isBlank()) {
-            throw new RuleViolationException("Название статуса обязательно");
+        Lifecycle lifecycle = lockWorkflow(actor, projectId);
+        String normalized = normalizeStatusName(name);
+        Set<Long> targets = connectToStatusIds == null ? Set.of() : connectToStatusIds;
+        if (!targets.isEmpty()) {
+            validateRoles(allowedRoles);
         }
-        Lifecycle lifecycle = requireLifecycle(projectId);
-        List<Status> statuses = activeStatuses(lifecycle.getId());
-        int nextOrder = statuses.stream().mapToInt(Status::getOrder).max().orElse(-1) + 1;
-        Status status = statusRepository.save(Status.builder()
-                .name(name.strip())
-                .order(nextOrder)
-                .lifecycle(lifecycle)
-                .build());
-        for (Long targetId : connectToStatusIds == null ? Set.<Long>of() : connectToStatusIds) {
-            if (targetId.equals(status.getId())) {
-                continue;
-            }
-            Status target = requireStatusOfLifecycle(targetId, lifecycle.getId());
-            if (findEdge(lifecycle.getId(), status.getId(), target.getId()).isEmpty()) {
-                transitionRepository.save(Transition.builder()
-                        .lifecycle(lifecycle)
-                        .from(status)
-                        .to(target)
-                        .allowRoles(allowedRoles == null ? Set.of() : new HashSet<>(allowedRoles))
-                        .build());
-            }
-        }
+        List<Status> connected = targets.stream()
+                .map(targetId -> requireStatusOfLifecycle(targetId, lifecycle.getId()))
+                .toList();
+        int nextOrder = activeStatuses(lifecycle.getId()).stream().mapToInt(Status::getOrder).max().orElse(-1) + 1;
+        Status status = saveStatus(lifecycle, normalized, nextOrder);
+        connected.forEach(target -> saveTransition(lifecycle, status, target, allowedRoles));
         return status;
+    }
+
+    @Transactional
+    public Status renameStatus(User actor, Long projectId, Long statusId, String name) {
+        Lifecycle lifecycle = lockWorkflow(actor, projectId);
+        Status status = requireStatusOfLifecycle(statusId, lifecycle.getId());
+        status.setName(normalizeStatusName(name));
+        return status;
+    }
+
+    @Transactional
+    public List<Status> reorderStatuses(User actor, Long projectId, List<Long> statusIds) {
+        Lifecycle lifecycle = lockWorkflow(actor, projectId);
+        List<Status> current = activeStatuses(lifecycle.getId());
+        var statusesById = current.stream().collect(Collectors.toMap(Status::getId, status -> status));
+        if (statusIds == null || statusIds.size() != current.size()
+                || !new HashSet<>(statusIds).equals(statusesById.keySet())) {
+            throw new RuleViolationException("Укажите каждый активный статус проекта ровно один раз");
+        }
+        List<Status> reordered = statusIds.stream().map(statusesById::get).toList();
+        for (int index = 0; index < reordered.size(); index++) {
+            reordered.get(index).setOrder(index);
+        }
+        return reordered;
     }
 
     /**
@@ -132,9 +171,10 @@ public class LifecycleService {
     @Transactional
     public Transition addTransition(User actor, Long projectId, Long fromStatusId, Long toStatusId,
                                     Set<ProjectRole> allowedRoles) {
-        accessService.requireLead(actor, projectId);
-        if (allowedRoles == null || allowedRoles.isEmpty()) {
-            throw new RuleViolationException("Выберите хотя бы одну роль, которой разрешён переход");
+        lockSettings(actor, projectId);
+        validateRoles(allowedRoles);
+        if (fromStatusId == null || toStatusId == null) {
+            throw new RuleViolationException("Укажите два статуса перехода");
         }
         if (fromStatusId.equals(toStatusId)) {
             throw new RuleViolationException("Переход статуса в самого себя не имеет смысла");
@@ -146,12 +186,7 @@ public class LifecycleService {
             throw new RuleViolationException(
                     "Переход между статусами «%s» и «%s» уже существует".formatted(from.getName(), to.getName()));
         }
-        return transitionRepository.save(Transition.builder()
-                .lifecycle(lifecycle)
-                .from(from)
-                .to(to)
-                .allowRoles(new HashSet<>(allowedRoles))
-                .build());
+        return saveTransition(lifecycle, from, to, allowedRoles);
     }
 
     /**
@@ -167,10 +202,8 @@ public class LifecycleService {
     @Transactional
     public Transition updateTransitionRoles(User actor, Long projectId, Long transitionId,
                                             Set<ProjectRole> allowedRoles) {
-        accessService.requireLead(actor, projectId);
-        if (allowedRoles == null || allowedRoles.isEmpty()) {
-            throw new RuleViolationException("Выберите хотя бы одну роль, которой разрешён переход");
-        }
+        lockSettings(actor, projectId);
+        validateRoles(allowedRoles);
         Transition transition = requireTransitionOfProject(transitionId, projectId);
         transition.setAllowRoles(new HashSet<>(allowedRoles));
         return transition;
@@ -186,7 +219,7 @@ public class LifecycleService {
      */
     @Transactional
     public void deleteTransition(User actor, Long projectId, Long transitionId) {
-        accessService.requireLead(actor, projectId);
+        lockSettings(actor, projectId);
         Transition transition = requireTransitionOfProject(transitionId, projectId);
         transitionRepository.delete(transition);
     }
@@ -208,8 +241,7 @@ public class LifecycleService {
      */
     @Transactional
     public void deleteStatus(User actor, Long projectId, Long statusId, Long migrationTargetId) {
-        accessService.requireLead(actor, projectId);
-        Lifecycle lifecycle = requireLifecycle(projectId);
+        Lifecycle lifecycle = lockWorkflow(actor, projectId);
         Status status = requireStatusOfLifecycle(statusId, lifecycle.getId());
         List<Status> statuses = activeStatuses(lifecycle.getId());
         if (statuses.size() <= 1) {
@@ -231,6 +263,51 @@ public class LifecycleService {
         transitionRepository.deleteByFromId(status.getId());
         transitionRepository.deleteByToId(status.getId());
         status.setDeletedAt(Instant.now());
+    }
+
+    private void lockSettings(User actor, Long projectId) {
+        accessService.lockProjectForSettings(projectId);
+        accessService.requireLead(actor, projectId);
+    }
+
+    private Lifecycle lockWorkflow(User actor, Long projectId) {
+        lockSettings(actor, projectId);
+        return requireLifecycle(projectId);
+    }
+
+    private Status saveStatus(Lifecycle lifecycle, String name, int order) {
+        return statusRepository.save(Status.builder()
+                .name(name)
+                .order(order)
+                .project(lifecycle.getProject())
+                .lifecycle(lifecycle)
+                .build());
+    }
+
+    private Transition saveTransition(Lifecycle lifecycle, Status from, Status to, Set<ProjectRole> roles) {
+        return transitionRepository.save(Transition.builder()
+                .lifecycle(lifecycle)
+                .from(from)
+                .to(to)
+                .allowRoles(new HashSet<>(roles))
+                .build());
+    }
+
+    private static void validateRoles(Set<ProjectRole> roles) {
+        if (roles == null || roles.isEmpty() || roles.stream().anyMatch(role -> role == null)) {
+            throw new RuleViolationException("Выберите хотя бы одну роль, которой разрешён переход");
+        }
+    }
+
+    private static String normalizeStatusName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new RuleViolationException("Название статуса обязательно");
+        }
+        String normalized = name.strip();
+        if (normalized.indexOf('\0') >= 0 || normalized.codePointCount(0, normalized.length()) > 255) {
+            throw new RuleViolationException("Название статуса должно содержать не более 255 допустимых символов");
+        }
+        return normalized;
     }
 
     /**
@@ -259,6 +336,9 @@ public class LifecycleService {
     }
 
     private Status requireStatusOfLifecycle(Long statusId, Long lifecycleId) {
+        if (statusId == null) {
+            throw new RuleViolationException("Укажите идентификатор статуса");
+        }
         Status status = statusRepository.findByIdAndDeletedAtNull(statusId)
                 .orElseThrow(() -> new NotFoundException("Статус %d не найден".formatted(statusId)));
         if (!status.getLifecycle().getId().equals(lifecycleId)) {

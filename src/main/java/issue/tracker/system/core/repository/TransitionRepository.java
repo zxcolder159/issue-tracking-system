@@ -19,9 +19,10 @@ public interface TransitionRepository extends JpaRepository<Transition, Long> {
      * Возвращает все переходы lifecycle.
      *
      * @param lifecycleId id lifecycle
-     * @return переходы без определённого порядка
+     * @return переходы с разрешёнными ролями в порядке id
      */
-    List<Transition> findByLifecycleId(Long lifecycleId);
+    @EntityGraph(attributePaths = {"from", "to", "allowRoles"})
+    List<Transition> findByLifecycleIdOrderByIdAsc(Long lifecycleId);
 
     /**
      * Возвращает рёбра между двумя статусами в заданном направлении.

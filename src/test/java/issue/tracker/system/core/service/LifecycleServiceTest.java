@@ -14,6 +14,7 @@ import issue.tracker.system.core.model.User;
 import issue.tracker.system.core.repository.IssueRepository;
 import issue.tracker.system.core.repository.LifecycleRepository;
 import issue.tracker.system.core.repository.MembershipRepository;
+import issue.tracker.system.core.repository.ProjectRepository;
 import issue.tracker.system.core.repository.StatusRepository;
 import issue.tracker.system.core.repository.TransitionRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +32,6 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,12 +53,15 @@ class LifecycleServiceTest {
     private IssueRepository issueRepository;
     @Mock
     private MembershipRepository membershipRepository;
+    @Mock
+    private ProjectRepository projectRepository;
 
     private LifecycleService lifecycleService;
 
     @BeforeEach
     void setUp() {
-        AccessService accessService = new AccessService(membershipRepository);
+        when(projectRepository.lockForSettings(1L)).thenReturn(Optional.of(project));
+        AccessService accessService = new AccessService(membershipRepository, projectRepository);
         lifecycleService = new LifecycleService(
                 lifecycleRepository, statusRepository, transitionRepository, issueRepository, accessService);
     }
@@ -90,7 +93,6 @@ class LifecycleServiceTest {
             return saved;
         });
         when(statusRepository.findByIdAndDeletedAtNull(11L)).thenReturn(Optional.of(todo));
-        when(transitionRepository.findByLifecycleIdAndFromIdAndToId(2L, 13L, 11L)).thenReturn(List.of());
 
         Status created = lifecycleService.createStatus(lead, 1L, " In Review ", Set.of(11L),
                 Set.of(ProjectRole.DEVELOPER));
@@ -191,6 +193,7 @@ class LifecycleServiceTest {
     void deleteStatus_isAllowedForAdminWithoutMembership() {
         User admin = User.builder().id(101L).name("Admin").email("a@i.ly").password("x")
                 .systemRole(SystemRole.ADMIN).build();
+        when(projectRepository.findByIdAndDeletedAtNull(1L)).thenReturn(Optional.of(project));
         when(lifecycleRepository.findByProjectId(1L)).thenReturn(Optional.of(lifecycle));
         when(statusRepository.findByIdAndDeletedAtNull(11L)).thenReturn(Optional.of(todo));
         when(statusRepository.findByLifecycleIdAndDeletedAtNullOrderByOrderAscIdAsc(2L))

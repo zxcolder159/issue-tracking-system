@@ -149,6 +149,7 @@ public class IssueService {
         if (command == null || command.projectId() == null) {
             throw new RuleViolationException("Данные для создания issue и проект обязательны");
         }
+        accessService.lockProjectForIssueCreation(command.projectId());
         Membership author = membershipRepository
                 .findByUserIdAndProjectIdAndDeletedAtNull(actor.getId(), command.projectId())
                 .orElseThrow(() -> new ForbiddenOperationException(actor.getSystemRole() == SystemRole.ADMIN
@@ -203,6 +204,7 @@ public class IssueService {
      */
     @Transactional
     public Issue edit(User actor, Long issueId, EditCommand command) {
+        accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
         accessService.requireCanEditIssue(actor, issue);
         if (command == null) {
@@ -269,6 +271,7 @@ public class IssueService {
      */
     @Transactional
     public Issue changeStatus(User actor, Long issueId, Long targetStatusId) {
+        accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
         accessService.requireCanEditIssue(actor, issue);
         if (targetStatusId == null) {
@@ -289,6 +292,7 @@ public class IssueService {
      */
     @Transactional
     public Issue moveToTrash(User actor, Long issueId) {
+        accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
         accessService.requireCanEditIssue(actor, issue);
         issue.setDeletedAt(Instant.now());
@@ -349,6 +353,7 @@ public class IssueService {
      */
     @Transactional
     public Issue restore(User actor, Long issueId, Long targetStatusId) {
+        accessService.lockProjectForIssueChange(issueId);
         Issue issue = issueRepository.findById(issueId)
                 .orElseThrow(() -> new NotFoundException("Issue %d не найдена".formatted(issueId)));
         accessService.requireCanEditIssue(actor, issue);

@@ -1,12 +1,15 @@
 package issue.tracker.system.core.service;
 
 import issue.tracker.system.core.exception.ForbiddenOperationException;
+import issue.tracker.system.core.exception.NotFoundException;
 import issue.tracker.system.core.model.Issue;
 import issue.tracker.system.core.model.Membership;
+import issue.tracker.system.core.model.Project;
 import issue.tracker.system.core.model.ProjectRole;
 import issue.tracker.system.core.model.SystemRole;
 import issue.tracker.system.core.model.User;
 import issue.tracker.system.core.repository.MembershipRepository;
+import issue.tracker.system.core.repository.ProjectRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -24,6 +27,26 @@ import org.springframework.stereotype.Service;
 public class AccessService {
 
     private final MembershipRepository membershipRepository;
+    private final ProjectRepository projectRepository;
+
+    public void requireAdmin(User actor) {
+        if (actor.getSystemRole() != SystemRole.ADMIN) {
+            throw new ForbiddenOperationException("Действие доступно только системному администратору");
+        }
+    }
+
+    public Project lockProjectForSettings(Long projectId) {
+        return projectRepository.lockForSettings(projectId).orElseThrow(() -> projectNotFound(projectId));
+    }
+
+    public void lockProjectForIssueCreation(Long projectId) {
+        projectRepository.lockForIssueCreation(projectId).orElseThrow(() -> projectNotFound(projectId));
+    }
+
+    public void lockProjectForIssueChange(Long issueId) {
+        projectRepository.lockForIssueChange(issueId)
+                .orElseThrow(() -> new NotFoundException("Issue %d не найдена".formatted(issueId)));
+    }
 
     /**
      * Возвращает активное участие пользователя в проекте.
@@ -35,9 +58,11 @@ public class AccessService {
      *         (участия с установленным {@code deletedAt} игнорируются)
      */
     public Membership requireMember(User actor, Long projectId) {
-        return membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(actor.getId(), projectId)
+        Membership member = membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(actor.getId(), projectId)
                 .orElseThrow(() -> new ForbiddenOperationException(
                         "Пользователь не состоит в этом проекте"));
+        requireActive(member.getProject());
+        return member;
     }
 
     /**
@@ -46,13 +71,13 @@ public class AccessService {
      *
      * @param actor     действующий пользователь
      * @param projectId id проекта
+     * @return доступный проект
      * @throws ForbiddenOperationException когда actor не участник и не admin
      */
-    public void requireProjectAccess(User actor, Long projectId) {
-        if (actor.getSystemRole() == SystemRole.ADMIN) {
-            return;
-        }
-        requireMember(actor, projectId);
+    public Project requireProjectAccess(User actor, Long projectId) {
+        return actor.getSystemRole() == SystemRole.ADMIN
+                ? projectRepository.findByIdAndDeletedAtNull(projectId).orElseThrow(() -> projectNotFound(projectId))
+                : requireMember(actor, projectId).getProject();
     }
 
     /**
@@ -64,13 +89,10 @@ public class AccessService {
      *         в проекте отличается от {@code PROJECT_LEAD}
      */
     public void requireLead(User actor, Long projectId) {
-        if (actor.getSystemRole() == SystemRole.ADMIN) {
-            return;
-        }
-        Membership membership = requireMember(actor, projectId);
-        if (membership.getRole() != ProjectRole.PROJECT_LEAD) {
+        ProjectRole role = requireProjectRole(actor, projectId);
+        if (role != ProjectRole.PROJECT_LEAD) {
             throw new ForbiddenOperationException(
-                    "Действие доступно только Project Lead, текущая роль: " + membership.getRole());
+                    "Действие доступно только Project Lead, текущая роль: " + role);
         }
     }
 
@@ -85,6 +107,7 @@ public class AccessService {
      */
     public ProjectRole requireProjectRole(User actor, Long projectId) {
         if (actor.getSystemRole() == SystemRole.ADMIN) {
+            requireProjectAccess(actor, projectId);
             return ProjectRole.PROJECT_LEAD;
         }
         return requireMember(actor, projectId).getRole();
@@ -100,6 +123,7 @@ public class AccessService {
      *         этой issue или не имеет прав именно на эту issue
      */
     public void requireCanEditIssue(User actor, Issue issue) {
+        requireActive(issue.getProject());
         if (actor.getSystemRole() == SystemRole.ADMIN) {
             return;
         }
@@ -112,5 +136,15 @@ public class AccessService {
         }
         throw new ForbiddenOperationException(
                 "Developer и QA могут изменять только созданные ими issues");
+    }
+
+    private static void requireActive(Project project) {
+        if (project.getDeletedAt() != null) {
+            throw projectNotFound(project.getId());
+        }
+    }
+
+    private static NotFoundException projectNotFound(Long projectId) {
+        return new NotFoundException("Проект %d не найден".formatted(projectId));
     }
 }

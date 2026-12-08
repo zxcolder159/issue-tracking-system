@@ -10,11 +10,16 @@ import java.util.Optional;
 /**
  * Участия пользователей в проектах с их ролями внутри каждого проекта.
  *
- * <p>Участия в состоянии soft delete (исключённые участники) никогда
- * не возвращаются: исключённый участник теряет доступ к проекту сразу,
- * а созданные им issues продолжают ссылаться на это участие.
+ * <p>Обычные запросы исключают удалённые участия. При возврате пользователя
+ * в проект используется прежняя запись участия, на которую ссылаются issues.
  */
 public interface MembershipRepository extends JpaRepository<Membership, Long> {
+
+    @EntityGraph(attributePaths = {"user", "project"})
+    Optional<Membership> findByUserIdAndProjectId(Long userId, Long projectId);
+
+    @EntityGraph(attributePaths = {"user", "project"})
+    Optional<Membership> findByIdAndProjectIdAndDeletedAtNull(Long id, Long projectId);
 
     /**
      * Возвращает активное участие пользователя в проекте.

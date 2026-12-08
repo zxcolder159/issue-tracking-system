@@ -1,5 +1,6 @@
 package issue.tracker.system.api.controller;
 
+import issue.tracker.system.core.exception.ConflictException;
 import issue.tracker.system.core.exception.ForbiddenOperationException;
 import issue.tracker.system.core.exception.NotFoundException;
 import issue.tracker.system.core.exception.RuleViolationException;
@@ -9,9 +10,14 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** Преобразует доменные исключения {@link IssueController} в HTTP-ответы Problem Details. */
-@RestControllerAdvice(assignableTypes = IssueController.class)
-public class IssueExceptionHandler {
+/** Преобразует доменные исключения в HTTP-ответы Problem Details. */
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+    @ExceptionHandler(ConflictException.class)
+    public ProblemDetail conflict(ConflictException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+    }
 
     /**
      * Обрабатывает запрос к отсутствующей или удалённой сущности.

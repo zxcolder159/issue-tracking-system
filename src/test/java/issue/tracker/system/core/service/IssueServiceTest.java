@@ -14,6 +14,7 @@ import issue.tracker.system.core.model.User;
 import issue.tracker.system.core.repository.IssueRepository;
 import issue.tracker.system.core.repository.LifecycleRepository;
 import issue.tracker.system.core.repository.MembershipRepository;
+import issue.tracker.system.core.repository.ProjectRepository;
 import issue.tracker.system.core.repository.StatusRepository;
 import issue.tracker.system.core.repository.TransitionRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +31,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -50,12 +52,17 @@ class IssueServiceTest {
     private TransitionRepository transitionRepository;
     @Mock
     private MembershipRepository membershipRepository;
+    @Mock
+    private ProjectRepository projectRepository;
 
     private IssueService issueService;
 
     @BeforeEach
     void setUp() {
-        AccessService accessService = new AccessService(membershipRepository);
+        lenient().when(projectRepository.lockForIssueCreation(1L)).thenReturn(Optional.of(project));
+        lenient().when(projectRepository.lockForIssueChange(300L)).thenReturn(Optional.of(project));
+        lenient().when(projectRepository.findByIdAndDeletedAtNull(1L)).thenReturn(Optional.of(project));
+        AccessService accessService = new AccessService(membershipRepository, projectRepository);
         issueService = new IssueService(
                 issueRepository, lifecycleRepository, statusRepository, transitionRepository,
                 membershipRepository, accessService);

@@ -1,12 +1,35 @@
 <script setup lang="ts">
 import type { Issue } from '~/types/issue'
+import type { Status } from '~/types/project'
 
-const props = defineProps<{ projectId: number; canCreate: boolean; canEditIssue: (issue: Issue) => boolean }>()
-const { issues, assignees, statuses, loading, error, refresh, create, update, changeStatus, remove, allowedStatuses } = useIssues(() => props.projectId)
+const props = defineProps<{
+  projectId: number
+  canManage: boolean
+  canCreate: boolean
+  canEditIssue: (issue: Issue) => boolean
+}>()
+const {
+  issues, assignees, statuses, loading, error, refresh,
+  create, update, changeStatus, remove, allowedStatuses, reorderStatuses,
+} = useIssues(() => props.projectId)
+const createStatusOpen = ref(false)
+const renameStatusOpen = ref(false)
+const deleteStatusOpen = ref(false)
+const selectedStatus = ref<Status>()
 const createOpen = ref(false)
 const editOpen = ref(false)
 const selectedId = ref<number>()
 const selectedIssue = computed(() => issues.value.find(issue => issue.id === selectedId.value))
+
+function handleRenameStatus(status: Status) {
+  selectedStatus.value = status
+  renameStatusOpen.value = true
+}
+
+function handleDeleteStatus(status: Status) {
+  selectedStatus.value = status
+  deleteStatusOpen.value = true
+}
 
 function handleSelect(issue: Issue) {
   selectedId.value = issue.id
@@ -35,10 +58,15 @@ div(class="flex min-h-0 min-w-0 flex-1 flex-col gap-4")
     :issues="issues"
     :statuses="statuses"
     :loading="loading"
+    :can-reorder="canManage"
+    :reorder-statuses="reorderStatuses"
     :can-edit-issue="canEditIssue"
     :allowed-statuses="allowedStatuses"
     :change-status="changeStatus"
     @select="handleSelect"
+    @add-status="createStatusOpen = true"
+    @rename-status="handleRenameStatus"
+    @delete-status="handleDeleteStatus"
   )
   issue-create-modal(
     v-if="canCreate"
@@ -57,4 +85,25 @@ div(class="flex min-h-0 min-w-0 flex-1 flex-col gap-4")
     :remove="remove"
     :change-status="changeStatus"
   )
+  workflow-create-modal(
+    v-if="canManage"
+    v-model:open="createStatusOpen"
+    :project-id="projectId"
+    :statuses="statuses"
+    @created="refresh()"
+  )
+  template(v-if="canManage && selectedStatus")
+    workflow-rename-modal(
+      v-model:open="renameStatusOpen"
+      :project-id="projectId"
+      :status="selectedStatus"
+      @renamed="refresh()"
+    )
+    workflow-delete-modal(
+      v-model:open="deleteStatusOpen"
+      :project-id="projectId"
+      :status="selectedStatus"
+      :statuses="statuses"
+      @deleted="refresh()"
+    )
 </template>

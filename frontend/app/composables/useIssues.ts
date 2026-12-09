@@ -43,6 +43,13 @@ export function useIssues(projectId: MaybeRefOrGetter<number>) {
     replace(await issuesApi.changeStatus(id, targetStatusId))
   }
 
+  async function reorderStatuses(statusIds: number[]) {
+    const response = await $api(`/projects/${toValue(projectId)}/statuses/order`, {
+      method: 'PUT', body: { statusIds },
+    })
+    statuses.value = statusSchema.array().parse(response)
+  }
+
   async function remove(id: number) {
     await issuesApi.remove(id)
     issues.value = issues.value.filter(issue => issue.id !== id)
@@ -50,7 +57,7 @@ export function useIssues(projectId: MaybeRefOrGetter<number>) {
 
   return {
     issues, assignees, statuses,
-    loading, error, refresh, create, update, changeStatus, remove,
+    loading, error, refresh, create, update, changeStatus, remove, reorderStatuses,
     allowedStatuses: issuesApi.allowedStatuses,
   }
 }

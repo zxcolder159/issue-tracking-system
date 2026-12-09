@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import type { CreateIssueForm } from '~/types/issue'
-import type { Member } from '~/types/project'
+import type { Assignee, CreateIssueForm } from '~/types/issue'
 import { issueTypes, priorities } from '~/constants/issue'
 
 const form = defineModel<CreateIssueForm>({ required: true })
-const props = defineProps<{ members: Member[] }>()
+const props = defineProps<{ assignees: Assignee[] }>()
 const typeOptions = [...issueTypes]
 const priorityOptions = [...priorities]
 const assigneeOptions = computed(() => [
   { label: 'Unassigned', value: 0 },
-  ...props.members.map(member => ({ label: member.name, value: member.id })),
+  ...props.assignees.map(assignee => ({ label: assignee.name, value: assignee.id })),
 ])
 const assigneeValue = computed({
   get: () => form.value.assigneeUserId ?? 0,
@@ -43,6 +42,7 @@ div(class="grid gap-6 md:grid-cols-[minmax(0,1fr)_260px]")
         :ui="{ base: 'resize-y' }"
       )
   div(class="space-y-4")
+    slot(name="status")
     u-form-field(
       label="Assignee"
       name="assigneeUserId"

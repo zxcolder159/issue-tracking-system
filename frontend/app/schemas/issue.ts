@@ -34,6 +34,7 @@ export const createIssueFormSchema = issueFields.extend({
 export const issueSchema = z.object({
   ...issueFields.shape,
   id,
+  statusId: id,
   status: z.string(),
   type: z.string(),
   priority: z.string(),
@@ -41,3 +42,37 @@ export const issueSchema = z.object({
   authorUserId: id,
   createdAt: z.iso.datetime({ offset: true }),
 })
+
+const namedEntitySchema = z.object({ id: z.number(), name: z.string() })
+const issueMembershipSchema = z.object({ user: namedEntitySchema })
+export const issueResponseSchema = z.object({
+  id: z.number(),
+  title: z.string(),
+  description: z.string().nullable(),
+  type: z.string(),
+  priority: z.string(),
+  startDate: z.string(),
+  dueDate: z.string(),
+  author: issueMembershipSchema,
+  assignee: issueMembershipSchema.nullable(),
+  project: namedEntitySchema,
+  status: namedEntitySchema,
+  createdAt: z.string(),
+}).transform(issue => ({
+  id: issue.id,
+  title: issue.title,
+  description: issue.description ?? '',
+  type: issue.type,
+  priority: issue.priority,
+  startDate: issue.startDate,
+  dueDate: issue.dueDate,
+  projectId: issue.project.id,
+  authorUserId: issue.author.user.id,
+  assigneeUserId: issue.assignee?.user.id ?? null,
+  assigneeName: issue.assignee?.user.name ?? null,
+  statusId: issue.status.id,
+  status: issue.status.name,
+  createdAt: issue.createdAt,
+}))
+
+export const assigneesSchema = issueMembershipSchema.array().transform(members => members.map(member => member.user))

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import type { Form, FormErrorEvent, FormSubmitEvent } from '@nuxt/ui'
 import type { ShallowUnwrapRef } from 'vue'
-import type { CreateIssueForm, CreateIssueInput, Issue } from '~/types/issue'
+import type { Assignee, CreateIssueForm, CreateIssueInput, Issue } from '~/types/issue'
 import { createIssueFormSchema } from '~/schemas/issue'
-import type { Member } from '~/types/project'
 
-const props = defineProps<{ projectId: number; members: Member[]; create: (input: CreateIssueInput) => Promise<Issue> }>()
+const props = defineProps<{
+  projectId: number
+  assignees: Assignee[]
+  create: (input: CreateIssueInput) => Promise<Issue>
+}>()
 const open = defineModel<boolean>('open', { required: true })
 const issueForm = useTemplateRef<ShallowUnwrapRef<Form<typeof createIssueFormSchema>>>('issueForm')
 const saving = computed(() => issueForm.value?.loading ?? false)
@@ -37,11 +40,7 @@ function handleError(event: FormErrorEvent) {
 async function handleSubmit(event: FormSubmitEvent<CreateIssueInput>) {
   saveError.value = ''
   try {
-    await props.create({
-      ...event.data,
-      startDate: new Date(`${event.data.startDate}T00:00:00`).toISOString(),
-      dueDate: new Date(`${event.data.dueDate}T00:00:00`).toISOString(),
-    })
+    await props.create(toIssueInput(event.data))
     open.value = false
   } catch {
     saveError.value = 'Could not save the issue. Check your connection and try again.'
@@ -69,7 +68,7 @@ u-modal(
     )
       issue-fields(
         v-model="form"
-        :members="members"
+        :assignees="assignees"
       )
       u-alert(
         v-if="saveError"

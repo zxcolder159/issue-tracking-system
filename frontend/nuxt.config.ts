@@ -7,7 +7,6 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   runtimeConfig: {
     backend: { baseURL: 'http://localhost:8080' },
-    public: { projectId: 1 },
   },
   nitro: { preset: 'bun' },
   typescript: {

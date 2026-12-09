@@ -2,6 +2,7 @@
 import type { Issue } from '~/types/issue'
 
 const props = defineProps<{
+  canEditIssue: (issue: Issue) => boolean
   title: string
   icon: string
   issues: Issue[]
@@ -66,7 +67,7 @@ section(
       v-for="issue in issues"
       :key="issue.id"
       :issue="issue"
-      :draggable="!moving"
+      :draggable="!moving && canEditIssue(issue)"
       :disabled="moving"
       @dragstart="emit('dragStart', $event, issue)"
       @dragend="emit('dragEnd')"

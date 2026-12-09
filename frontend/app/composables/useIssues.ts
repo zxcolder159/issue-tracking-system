@@ -1,40 +1,38 @@
 import { issuesApi } from '~/services/issues'
 import type { CreateIssueInput, Issue } from '~/types/issue'
-import type { Member } from '~/types/project'
+import { assigneesSchema, issueResponseSchema } from '~/schemas/issue'
+import { statusSchema } from '~/schemas/project'
 
 export function useIssues(projectId: MaybeRefOrGetter<number>) {
-  const key = computed(() => `project:${toValue(projectId)}:issues`)
-  const { data, status, error: requestError, refresh } = useAsyncData(
-    key,
-    async () => {
-      const id = toValue(projectId)
-      const [issues, members, statuses] = await Promise.all([
-        issuesApi.list(id), issuesApi.assignees(id), issuesApi.statuses(id),
-      ])
-      return { issues, members, statuses }
-    },
-    {
-      server: false,
-      default: (): { issues: Issue[]; members: Member[]; statuses: string[] } => ({
-        issues: [], members: [], statuses: [],
-      }),
-    },
-  )
-  const loading = computed(() => status.value === 'idle' || status.value === 'pending')
-  const error = computed(() => requestError.value
-    ? 'Could not load the project. Check that the backend and database are running.'
-    : '')
+  const { $api } = useNuxtApp()
+  const issuesRequest = useFetch(() => `/projects/${toValue(projectId)}/issues`, {
+    $fetch: $api, server: false, transform: issueResponseSchema.array().parse, default: () => [],
+  })
+  const assigneesRequest = useFetch(() => `/projects/${toValue(projectId)}/issues/assignees`, {
+    $fetch: $api, server: false, transform: assigneesSchema.parse, default: () => [],
+  })
+  const statusesRequest = useFetch(() => `/projects/${toValue(projectId)}/statuses`, {
+    $fetch: $api, server: false, transform: statusSchema.array().parse, default: () => [],
+  })
+  const issues = issuesRequest.data
+  const assignees = assigneesRequest.data
+  const statuses = statusesRequest.data
+  const requests = [issuesRequest, assigneesRequest, statusesRequest]
+  const loading = computed(() => requests.some(request => ['idle', 'pending'].includes(request.status.value)))
+  const requestError = computed(() => requests.find(request => request.error.value)?.error.value)
+  const error = computed(() => requestError.value ? getApiErrorMessage(requestError.value) : '')
+  const refresh = () => Promise.all(requests.map(request => request.refresh()))
 
   async function create(input: CreateIssueInput) {
     const issue = await issuesApi.create(input)
     if (issue.projectId === toValue(projectId)) {
-      data.value = { ...data.value, issues: [issue, ...data.value.issues] }
+      issues.value = [issue, ...issues.value]
     }
     return issue
   }
 
   function replace(issue: Issue) {
-    data.value = { ...data.value, issues: data.value.issues.map(item => item.id === issue.id ? issue : item) }
+    issues.value = issues.value.map(item => item.id === issue.id ? issue : item)
   }
 
   async function update(id: number, input: CreateIssueInput) {
@@ -45,16 +43,21 @@ export function useIssues(projectId: MaybeRefOrGetter<number>) {
     replace(await issuesApi.changeStatus(id, targetStatusId))
   }
 
+  async function reorderStatuses(statusIds: number[]) {
+    const response = await $api(`/projects/${toValue(projectId)}/statuses/order`, {
+      method: 'PUT', body: { statusIds },
+    })
+    statuses.value = statusSchema.array().parse(response)
+  }
+
   async function remove(id: number) {
     await issuesApi.remove(id)
-    data.value = { ...data.value, issues: data.value.issues.filter(issue => issue.id !== id) }
+    issues.value = issues.value.filter(issue => issue.id !== id)
   }
 
   return {
-    issues: computed(() => data.value.issues),
-    members: computed(() => data.value.members),
-    statuses: computed(() => data.value.statuses),
-    loading, error, refresh, create, update, changeStatus, remove,
+    issues, assignees, statuses,
+    loading, error, refresh, create, update, changeStatus, remove, reorderStatuses,
     allowedStatuses: issuesApi.allowedStatuses,
   }
 }

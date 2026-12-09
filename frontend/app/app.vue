@@ -4,5 +4,6 @@ useHead({ htmlAttrs: { lang: 'en' } })
 
 <template lang="pug">
 u-app
-  nuxt-page
+  nuxt-layout
+    nuxt-page
 </template>

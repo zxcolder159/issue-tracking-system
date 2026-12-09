@@ -6,7 +6,7 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   devtools: { enabled: true },
   runtimeConfig: {
-    backend: { baseURL: 'http://localhost:8080', email: '', password: '' },
+    backend: { baseURL: 'http://localhost:8080' },
     public: { projectId: 1 },
   },
   nitro: { preset: 'bun' },

@@ -1,9 +1,14 @@
 package issue.tracker.system.api.controller;
 
+import issue.tracker.system.api.dto.CreateStatus;
+import issue.tracker.system.api.dto.CreateTransition;
+import issue.tracker.system.api.dto.RenameStatus;
+import issue.tracker.system.api.dto.ReorderStatuses;
 import issue.tracker.system.api.dto.StatusDto;
+import issue.tracker.system.api.dto.TransitionResponse;
+import issue.tracker.system.api.dto.UpdateTransition;
+import issue.tracker.system.api.dto.WorkflowResponse;
 import issue.tracker.system.api.mapper.IssueMapper;
-import issue.tracker.system.core.model.ProjectRole;
-import issue.tracker.system.core.model.Transition;
 import issue.tracker.system.core.model.User;
 import issue.tracker.system.core.service.LifecycleService;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +26,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Set;
 
 @RestController
 @RequestMapping("/api/projects/{projectId}")
@@ -89,31 +93,5 @@ public class LifecycleController {
     public void deleteTransition(@AuthenticationPrincipal(expression = "actor") User actor,
                                  @PathVariable Long projectId, @PathVariable Long transitionId) {
         lifecycle.deleteTransition(actor, projectId, transitionId);
-    }
-
-    public record CreateStatus(String name, Set<Long> connectToStatusIds, Set<ProjectRole> allowedRoles) {
-    }
-
-    public record RenameStatus(String name) {
-    }
-
-    public record ReorderStatuses(List<Long> statusIds) {
-    }
-
-    public record CreateTransition(Long fromStatusId, Long toStatusId, Set<ProjectRole> allowedRoles) {
-    }
-
-    public record UpdateTransition(Set<ProjectRole> allowedRoles) {
-    }
-
-    public record WorkflowResponse(List<StatusDto> statuses, List<TransitionResponse> transitions) {
-    }
-
-    public record TransitionResponse(Long id, Long fromStatusId, Long toStatusId, Set<ProjectRole> allowedRoles) {
-
-        static TransitionResponse of(Transition transition) {
-            return new TransitionResponse(transition.getId(), transition.getFrom().getId(), transition.getTo().getId(),
-                    Set.copyOf(transition.getAllowRoles()));
-        }
     }
 }

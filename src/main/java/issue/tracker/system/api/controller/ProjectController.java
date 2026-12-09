@@ -1,9 +1,13 @@
 package issue.tracker.system.api.controller;
 
+import issue.tracker.system.api.dto.AddMember;
+import issue.tracker.system.api.dto.ChangeRole;
+import issue.tracker.system.api.dto.CreateProject;
+import issue.tracker.system.api.dto.MemberResponse;
 import issue.tracker.system.api.dto.ProjectDto;
+import issue.tracker.system.api.dto.UpdateProject;
+import issue.tracker.system.api.dto.UserResponse;
 import issue.tracker.system.api.mapper.IssueMapper;
-import issue.tracker.system.core.model.Membership;
-import issue.tracker.system.core.model.ProjectRole;
 import issue.tracker.system.core.model.User;
 import issue.tracker.system.core.service.ProjectService;
 import lombok.RequiredArgsConstructor;
@@ -100,32 +104,5 @@ public class ProjectController {
 
     private List<UserResponse> search(User actor, Long projectId, String query) {
         return projects.searchAccounts(actor, projectId, query).stream().map(UserResponse::of).toList();
-    }
-
-    public record CreateProject(String name, String description, Long leadUserId) {
-    }
-
-    public record UpdateProject(String name, String description) {
-    }
-
-    public record AddMember(Long userId, ProjectRole role) {
-    }
-
-    public record ChangeRole(ProjectRole role) {
-    }
-
-    public record UserResponse(Long id, String name, String email) {
-
-        static UserResponse of(User user) {
-            return new UserResponse(user.getId(), user.getName(), user.getEmail());
-        }
-    }
-
-    public record MemberResponse(Long id, ProjectRole role, UserResponse user, Long projectId) {
-
-        static MemberResponse of(Membership member) {
-            return new MemberResponse(member.getId(), member.getRole(), UserResponse.of(member.getUser()),
-                    member.getProject().getId());
-        }
     }
 }

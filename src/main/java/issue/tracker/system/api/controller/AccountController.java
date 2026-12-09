@@ -1,7 +1,9 @@
 package issue.tracker.system.api.controller;
 
+import issue.tracker.system.api.dto.AccountResponse;
+import issue.tracker.system.api.dto.Credentials;
+import issue.tracker.system.api.dto.Registration;
 import issue.tracker.system.config.AccountSecurity.AccountPrincipal;
-import issue.tracker.system.core.model.SystemRole;
 import issue.tracker.system.core.model.User;
 import issue.tracker.system.core.service.AccountService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,18 +57,5 @@ public class AccountController {
     @GetMapping("/me")
     public AccountResponse me(@AuthenticationPrincipal(expression = "actor") User actor) {
         return AccountResponse.of(accounts.get(actor.getId()));
-    }
-
-    public record Registration(String name, String email, String password) {
-    }
-
-    public record Credentials(String email, String password) {
-    }
-
-    public record AccountResponse(Long id, String name, String email, SystemRole systemRole) {
-
-        static AccountResponse of(User user) {
-            return new AccountResponse(user.getId(), user.getName(), user.getEmail(), user.getSystemRole());
-        }
     }
 }

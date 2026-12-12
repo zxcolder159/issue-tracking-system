@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { Status } from '~/types/project'
+import { workflowApi } from '~/services/workflow'
+import type { Status } from '~/types/workflow'
 import { roleOptions } from '~/constants/project'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{ projectId: number; statuses: Status[] }>()
 const emit = defineEmits<{ created: [] }>()
-const { $api } = useNuxtApp()
 const { pending, error, execute } = useAction()
 const form = reactive({ name: '', connectToStatusIds: [] as number[], allowedRoles: roleOptions.map(role => role.value) })
 const roleItems = [...roleOptions]
@@ -24,7 +24,7 @@ function handleConnectionChange(statusId: number, checked: boolean | 'indetermin
 
 async function handleSubmit() {
   if (!form.name.trim()) return
-  if (await execute(() => $api(`/projects/${props.projectId}/statuses`, { method: 'POST', body: { ...form, name: form.name.trim() } }))) {
+  if (await execute(() => workflowApi.createStatus(props.projectId, { ...form, name: form.name.trim() }))) {
     open.value = false
     emit('created')
   }

@@ -1,10 +1,28 @@
 import type { CreateIssueInput } from '~/types/issue'
-import { statusSchema } from '~/schemas/project'
-import { createIssueSchema, issueResponseSchema } from '~/schemas/issue'
+import { statusSchema } from '~/schemas/workflow'
+import { assigneesSchema, createIssueSchema, issueResponseSchema } from '~/schemas/issue'
+
+const allowedStatusesPath = (id: number) => `/issues/${id}/statuses`
 
 export const issuesApi = {
+  useList(projectId: MaybeRefOrGetter<number>) {
+    return useFetch(() => `/projects/${toValue(projectId)}/issues`, {
+      $fetch: useNuxtApp().$api, server: false, transform: issueResponseSchema.array().parse, default: () => [],
+    })
+  },
+  useAssignees(projectId: MaybeRefOrGetter<number>) {
+    return useFetch(() => `/projects/${toValue(projectId)}/issues/assignees`, {
+      $fetch: useNuxtApp().$api, server: false, transform: assigneesSchema.parse, default: () => [],
+    })
+  },
+  useAllowedStatuses(issueId: () => number) {
+    return useFetch(() => allowedStatusesPath(issueId()), {
+      $fetch: useNuxtApp().$api, server: false, immediate: false, watch: false,
+      default: () => [], transform: statusSchema.array().parse,
+    })
+  },
   async allowedStatuses(id: number) {
-    const response = await useNuxtApp().$api(`/issues/${id}/statuses`)
+    const response = await useNuxtApp().$api(allowedStatusesPath(id))
     return statusSchema.array().parse(response)
   },
   async update(id: number, input: CreateIssueInput) {

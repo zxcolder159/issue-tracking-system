@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { issuesApi } from '~/services/issues'
 import type { Assignee, CreateIssueInput, Issue } from '~/types/issue'
 import { createIssueFormSchema } from '~/schemas/issue'
-import { statusSchema } from '~/schemas/project'
 import type { Form, FormSubmitEvent } from '@nuxt/ui'
 import type { ShallowUnwrapRef } from 'vue'
 
@@ -20,11 +20,13 @@ const { pending, error, execute } = useAction()
 const saving = computed(() => pending.value || (issueForm.value?.loading ?? false))
 const form = ref(toForm(props.issue))
 const selectedStatusId = ref(props.issue.statusId)
-const { $api } = useNuxtApp()
-const { data: availableStatuses, status: statusesRequestStatus, error: statusesError, refresh: refreshStatuses, clear: clearStatuses } = useFetch(
-  () => `/issues/${props.issue.id}/statuses`,
-  { $fetch: $api, server: false, immediate: false, watch: false, default: () => [], transform: statusSchema.array().parse },
-)
+const {
+  data: availableStatuses,
+  status: statusesRequestStatus,
+  error: statusesError,
+  refresh: refreshStatuses,
+  clear: clearStatuses,
+} = issuesApi.useAllowedStatuses(() => props.issue.id)
 watch([open, () => props.issue.id, () => props.canEdit], ([isOpen, , canEdit]) => {
   clearStatuses()
   if (isOpen && canEdit) refreshStatuses()

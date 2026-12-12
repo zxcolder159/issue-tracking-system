@@ -1,19 +1,11 @@
+import { workflowApi } from '~/services/workflow'
 import { issuesApi } from '~/services/issues'
 import type { CreateIssueInput, Issue } from '~/types/issue'
-import { assigneesSchema, issueResponseSchema } from '~/schemas/issue'
-import { statusSchema } from '~/schemas/project'
 
 export function useIssues(projectId: MaybeRefOrGetter<number>) {
-  const { $api } = useNuxtApp()
-  const issuesRequest = useFetch(() => `/projects/${toValue(projectId)}/issues`, {
-    $fetch: $api, server: false, transform: issueResponseSchema.array().parse, default: () => [],
-  })
-  const assigneesRequest = useFetch(() => `/projects/${toValue(projectId)}/issues/assignees`, {
-    $fetch: $api, server: false, transform: assigneesSchema.parse, default: () => [],
-  })
-  const statusesRequest = useFetch(() => `/projects/${toValue(projectId)}/statuses`, {
-    $fetch: $api, server: false, transform: statusSchema.array().parse, default: () => [],
-  })
+  const issuesRequest = issuesApi.useList(projectId)
+  const assigneesRequest = issuesApi.useAssignees(projectId)
+  const statusesRequest = workflowApi.useStatuses(projectId)
   const issues = issuesRequest.data
   const assignees = assigneesRequest.data
   const statuses = statusesRequest.data
@@ -44,10 +36,7 @@ export function useIssues(projectId: MaybeRefOrGetter<number>) {
   }
 
   async function reorderStatuses(statusIds: number[]) {
-    const response = await $api(`/projects/${toValue(projectId)}/statuses/order`, {
-      method: 'PUT', body: { statusIds },
-    })
-    statuses.value = statusSchema.array().parse(response)
+    statuses.value = await workflowApi.reorderStatuses(toValue(projectId), statusIds)
   }
 
   async function remove(id: number) {

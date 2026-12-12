@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Status } from '~/types/project'
+import type { Status } from '~/types/workflow'
 
 const props = defineProps<{ status: Status; canManage: boolean; initial: boolean }>()
 const emit = defineEmits<{ rename: [name: string]; remove: [] }>()

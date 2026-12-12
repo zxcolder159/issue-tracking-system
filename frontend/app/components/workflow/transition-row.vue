@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Transition, Status, ProjectRole } from '~/types/project'
+import type { ProjectRole } from '~/types/project'
+import type { Transition, Status } from '~/types/workflow'
 import { roleOptions } from '~/constants/project'
 
 const props = defineProps<{

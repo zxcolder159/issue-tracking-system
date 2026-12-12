@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { projectsApi } from '~/services/projects'
 import type { FormSubmitEvent } from '@nuxt/ui'
 import type { CreateProjectInput, Project } from '~/types/project'
-import { createProjectSchema, projectSchema } from '~/schemas/project'
+import { createProjectSchema } from '~/schemas/project'
 
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ created: [project: Project] }>()
-const { $api } = useNuxtApp()
 const { pending, error, execute } = useAction()
 const form = reactive({ name: '', description: '', leadUserId: undefined as number | undefined })
 watch(open, () => {
@@ -15,7 +15,7 @@ watch(open, () => {
 
 async function handleSubmit(event: FormSubmitEvent<CreateProjectInput>) {
   await execute(async () => {
-    const project = projectSchema.parse(await $api('/projects', { method: 'POST', body: event.data }))
+    const project = await projectsApi.create(event.data)
     open.value = false
     emit('created', project)
   })

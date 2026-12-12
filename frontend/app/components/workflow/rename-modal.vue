@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { Status } from '~/types/project'
+import { workflowApi } from '~/services/workflow'
+import type { Status } from '~/types/workflow'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{ projectId: number; status: Status }>()
 const emit = defineEmits<{ renamed: [] }>()
-const { $api } = useNuxtApp()
 const { pending, error, execute } = useAction()
 const form = reactive({ name: props.status.name })
 watch(open, () => {
@@ -14,7 +14,7 @@ watch(open, () => {
 
 async function handleSubmit() {
   if (!form.name.trim()) return
-  if (await execute(() => $api(`/projects/${props.projectId}/statuses/${props.status.id}`, { method: 'PUT', body: { name: form.name.trim() } }))) {
+  if (await execute(() => workflowApi.renameStatus(props.projectId, props.status.id, form.name.trim()))) {
     open.value = false
     emit('renamed')
   }

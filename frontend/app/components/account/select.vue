@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { accountSummarySchema } from '~/schemas/project'
-import type { AccountSummary } from '~/types/project'
+import { accountApi } from '~/services/account'
+import type { AccountSummary } from '~/types/account'
 
 const selectedUserId = defineModel<number>()
 const props = defineProps<{ projectId?: number }>()
-const { $api } = useNuxtApp()
 const searchTerm = ref('')
 const matchingUsers = ref<AccountSummary[]>([])
 const selectedOption = ref<{ label: string; value: number }>()
@@ -28,9 +27,7 @@ watch(searchTerm, async (value, _, onCleanup) => {
   onCleanup(() => abortController.abort())
   pending.value = true
   try {
-    const path = props.projectId ? `/projects/${props.projectId}/member-candidates` : '/users'
-    const response = await $api(path, { query: { q: value.trim() }, signal: abortController.signal })
-    matchingUsers.value = accountSummarySchema.array().parse(response)
+    matchingUsers.value = await accountApi.search(value.trim(), props.projectId, abortController.signal)
   } catch (cause) {
     if (!abortController.signal.aborted) error.value = getApiErrorMessage(cause)
   } finally {

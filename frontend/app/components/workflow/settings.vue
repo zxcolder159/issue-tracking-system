@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import { workflowSchema } from '~/schemas/project'
+import { workflowApi } from '~/services/workflow'
 
 const props = defineProps<{ projectId: number; canManage: boolean }>()
-const { $api } = useNuxtApp()
-const { data: workflow, error, refresh } = useFetch(() => `/projects/${props.projectId}/lifecycle`, {
-  $fetch: $api, server: false, transform: workflowSchema.parse,
-})
+const { data: workflow, error, refresh } = workflowApi.useWorkflow(() => props.projectId)
 </script>
 
 <template lang="pug">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Issue } from '~/types/issue'
-import type { Status } from '~/types/project'
+import type { Status } from '~/types/workflow'
 
 const props = defineProps<{
   canEditIssue: (issue: Issue) => boolean

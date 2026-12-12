@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import { projectsApi } from '~/services/projects'
 import type { Membership, ProjectRole } from '~/types/project'
 import { roleOptions } from '~/constants/project'
 
 const props = defineProps<{ projectId: number; members: Membership[]; canManage: boolean }>()
 const emit = defineEmits<{ updated: [] }>()
-const { $api } = useNuxtApp()
 const { error, pending, execute } = useAction()
 const roleItems = [...roleOptions]
 const memberForm = reactive({ userId: undefined as number | undefined, role: 'DEVELOPER' as ProjectRole })
@@ -12,8 +12,9 @@ const memberToRemove = ref<Membership>()
 const removeOpen = ref(false)
 
 async function handleAdd() {
-  if (!memberForm.userId) return
-  if (await execute(() => $api(`/projects/${props.projectId}/members`, { method: 'POST', body: memberForm }))) {
+  const { userId, role } = memberForm
+  if (!userId) return
+  if (await execute(() => projectsApi.addMember(props.projectId, userId, role))) {
     memberForm.userId = undefined
     memberForm.role = 'DEVELOPER'
     emit('updated')
@@ -21,7 +22,7 @@ async function handleAdd() {
 }
 
 async function handleRoleChange(member: Membership, role: ProjectRole) {
-  if (await execute(() => $api(`/projects/${props.projectId}/members/${member.id}`, { method: 'PUT', body: { role } }))) {
+  if (await execute(() => projectsApi.changeRole(props.projectId, member.id, role))) {
     emit('updated')
   }
 }
@@ -32,7 +33,8 @@ function handleRemoveRequest(member: Membership) {
 }
 
 async function removeMember() {
-  await $api(`/projects/${props.projectId}/members/${memberToRemove.value?.id}`, { method: 'DELETE' })
+  if (!memberToRemove.value) return
+  await projectsApi.removeMember(props.projectId, memberToRemove.value.id)
   emit('updated')
 }
 </script>

@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import type { Status } from '~/types/project'
+import { workflowApi } from '~/services/workflow'
+import type { Status } from '~/types/workflow'
 
 const props = defineProps<{ projectId: number; statuses: Status[]; canManage: boolean }>()
 const emit = defineEmits<{ updated: [] }>()
-const { $api } = useNuxtApp()
 const { pending, error, execute } = useAction()
 const createOpen = ref(false)
 const statusToDelete = ref<Status>()
 const deleteOpen = ref(false)
 
 async function handleRename(status: Status, name: string) {
-  if (await execute(() => $api(`/projects/${props.projectId}/statuses/${status.id}`, { method: 'PUT', body: { name } }))) emit('updated')
+  if (await execute(() => workflowApi.renameStatus(props.projectId, status.id, name))) emit('updated')
 }
 
 function handleDeleteRequest(status: Status) {

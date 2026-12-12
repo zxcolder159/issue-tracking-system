@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { Status } from '~/types/project'
+import { workflowApi } from '~/services/workflow'
+import type { Status } from '~/types/workflow'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{ projectId: number; status: Status; statuses: Status[] }>()
 const emit = defineEmits<{ deleted: [] }>()
-const { $api } = useNuxtApp()
 const targetStatusId = ref(0)
 const statusOptions = computed(() => [
   { label: 'Do not move issues', value: 0 },
@@ -13,9 +13,7 @@ const statusOptions = computed(() => [
 watch(open, () => { targetStatusId.value = 0 })
 
 async function deleteStatus() {
-  await $api(`/projects/${props.projectId}/statuses/${props.status.id}`, {
-    method: 'DELETE', query: { migrationTargetId: targetStatusId.value || undefined },
-  })
+  await workflowApi.deleteStatus(props.projectId, props.status.id, targetStatusId.value || undefined)
   emit('deleted')
 }
 </script>

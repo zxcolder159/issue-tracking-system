@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { ProjectRole, Transition, Status } from '~/types/project'
+import { workflowApi } from '~/services/workflow'
+import type { ProjectRole } from '~/types/project'
+import type { Transition, Status } from '~/types/workflow'
 import { roleOptions } from '~/constants/project'
 
 const props = defineProps<{
@@ -9,7 +11,6 @@ const props = defineProps<{
   canManage: boolean
 }>()
 const emit = defineEmits<{ updated: [] }>()
-const { $api } = useNuxtApp()
 const { pending, error, execute } = useAction()
 const roleItems = [...roleOptions]
 const form = reactive({
@@ -24,7 +25,10 @@ const deleteOpen = ref(false)
 watch(() => form.fromStatusId, () => { form.toStatusId = undefined })
 
 async function handleCreate() {
-  if (await execute(() => $api(`/projects/${props.projectId}/transitions`, { method: 'POST', body: form }))) {
+  const { fromStatusId, toStatusId, allowedRoles } = form
+  if (!fromStatusId || !toStatusId) return
+  const input = { fromStatusId, toStatusId, allowedRoles }
+  if (await execute(() => workflowApi.createTransition(props.projectId, input))) {
     form.fromStatusId = undefined
     form.toStatusId = undefined
     emit('updated')
@@ -32,9 +36,7 @@ async function handleCreate() {
 }
 
 async function handleRoleChange(transition: Transition, allowedRoles: ProjectRole[]) {
-  if (await execute(() => $api(`/projects/${props.projectId}/transitions/${transition.id}`, {
-    method: 'PUT', body: { allowedRoles },
-  }))) {
+  if (await execute(() => workflowApi.updateTransition(props.projectId, transition.id, allowedRoles))) {
     emit('updated')
   }
 }
@@ -45,7 +47,8 @@ function handleDeleteRequest(transition: Transition) {
 }
 
 async function deleteTransition() {
-  await $api(`/projects/${props.projectId}/transitions/${transitionToDelete.value?.id}`, { method: 'DELETE' })
+  if (!transitionToDelete.value) return
+  await workflowApi.deleteTransition(props.projectId, transitionToDelete.value.id)
   emit('updated')
 }
 </script>

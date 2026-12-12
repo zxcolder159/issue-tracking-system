@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { projectsApi } from '~/services/projects'
 import type { FormSubmitEvent } from '@nuxt/ui'
 import type { Project, ProjectInput } from '~/types/project'
 import { projectFormSchema } from '~/schemas/project'
 
 const props = defineProps<{ project: Project; canManage: boolean }>()
 const emit = defineEmits<{ updated: [] }>()
-const { $api } = useNuxtApp()
 const { isAdmin } = useAuth()
 const { pending, error, execute } = useAction()
 const deleteOpen = ref(false)
@@ -14,7 +14,7 @@ watch(() => props.project, project => { Object.assign(form, { name: project.name
 const toast = useToast()
 
 async function handleSubmit(event: FormSubmitEvent<ProjectInput>) {
-  if (await execute(() => $api(`/projects/${props.project.id}`, { method: 'PUT', body: event.data }))) {
+  if (await execute(() => projectsApi.update(props.project.id, event.data))) {
     emit('updated')
     await refreshNuxtData('projects')
     toast.add({ title: 'Project saved', color: 'success' })
@@ -22,7 +22,7 @@ async function handleSubmit(event: FormSubmitEvent<ProjectInput>) {
 }
 
 async function handleDelete() {
-  await $api(`/projects/${props.project.id}`, { method: 'DELETE' })
+  await projectsApi.remove(props.project.id)
   clearNuxtData('projects')
   await navigateTo('/')
 }

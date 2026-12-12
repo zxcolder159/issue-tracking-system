@@ -1,15 +1,10 @@
-import { membershipSchema, projectSchema } from '~/schemas/project'
+import { projectsApi } from '~/services/projects'
 import type { Issue } from '~/types/issue'
 
 export function useProject(projectId: number) {
-  const { $api } = useNuxtApp()
   const { currentUser, isAdmin } = useAuth()
-  const projectRequest = useFetch(`/projects/${projectId}`, {
-    $fetch: $api, server: false, transform: projectSchema.parse,
-  })
-  const membersRequest = useFetch(`/projects/${projectId}/members`, {
-    $fetch: $api, server: false, transform: membershipSchema.array().parse,
-  })
+  const projectRequest = projectsApi.useProject(projectId)
+  const membersRequest = projectsApi.useMembers(projectId)
   const project = projectRequest.data
   const members = membersRequest.data
   const error = computed(() => projectRequest.error.value ?? membersRequest.error.value)

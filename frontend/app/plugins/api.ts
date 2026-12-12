@@ -1,4 +1,4 @@
-import type { Account } from '~/types/project'
+import type { Account } from '~/types/account'
 
 export default defineNuxtPlugin(nuxtApp => {
   const currentUser = useState<Account | null>('account', () => null)

@@ -12,6 +12,13 @@ const {
   issues, assignees, statuses, loading, error, refresh,
   create, update, changeStatus, remove, allowedStatuses, reorderStatuses,
 } = useIssues(() => props.projectId)
+const { filters, filteredIssues } = useIssueFilters(issues)
+const views = [
+  { label: 'Board', icon: 'i-lucide-columns-3' },
+  { label: 'List', icon: 'i-lucide-list' },
+  { label: 'Gantt', icon: 'i-lucide-chart-gantt' },
+]
+const view = ref('Board')
 const createStatusOpen = ref(false)
 const renameStatusOpen = ref(false)
 const deleteStatusOpen = ref(false)
@@ -39,8 +46,22 @@ function handleSelect(issue: Issue) {
 
 <template lang="pug">
 div(class="flex min-h-0 min-w-0 flex-1 flex-col gap-4")
-  div(class="flex shrink-0 items-center justify-between gap-3")
-    h1(class="text-lg font-semibold") Board
+  issue-filters(
+    v-model="filters"
+    :assignees="assignees"
+  )
+  div(class="flex shrink-0 flex-wrap items-center justify-between gap-2")
+    u-field-group(aria-label="Issue view")
+      u-button(
+        v-for="item in views"
+        :key="item.label"
+        :icon="item.icon"
+        :ui="{ leadingIcon: 'hidden sm:block' }"
+        :aria-pressed="view === item.label"
+        :variant="view === item.label ? 'soft' : 'outline'"
+        :color="view === item.label ? 'primary' : 'neutral'"
+        @click="view = item.label"
+      ) {{ item.label }}
     u-button(
       v-if="canCreate"
       icon="i-lucide-plus"
@@ -49,13 +70,14 @@ div(class="flex min-h-0 min-w-0 flex-1 flex-col gap-4")
     ) Create issue
   u-alert(
     v-if="error"
-    :title="error"
+    :title="getApiErrorMessage(error)"
     color="error"
     variant="subtle"
     :actions="[{ label: 'Retry', onClick: () => refresh() }]"
   )
   issue-board(
-    :issues="issues"
+    v-else-if="view === 'Board'"
+    :issues="filteredIssues"
     :statuses="statuses"
     :loading="loading"
     :can-reorder="canManage"
@@ -67,6 +89,19 @@ div(class="flex min-h-0 min-w-0 flex-1 flex-col gap-4")
     @add-status="createStatusOpen = true"
     @rename-status="handleRenameStatus"
     @delete-status="handleDeleteStatus"
+  )
+  u-skeleton(v-else-if="loading" class="h-48")
+  p(v-else-if="!filteredIssues.length" class="py-12 text-center text-sm text-muted")
+    | {{ issues.length ? 'No matching issues.' : 'No issues yet.' }}
+  issue-list(
+    v-else-if="view === 'List'"
+    :issues="filteredIssues"
+    @select="handleSelect"
+  )
+  issue-gantt(
+    v-else
+    :issues="filteredIssues"
+    @select="handleSelect"
   )
   issue-create-modal(
     v-if="canCreate"

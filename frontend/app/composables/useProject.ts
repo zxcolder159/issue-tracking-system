@@ -7,8 +7,7 @@ export function useProject(projectId: number) {
   const membersRequest = projectsApi.useMembers(projectId)
   const project = projectRequest.data
   const members = membersRequest.data
-  const error = computed(() => projectRequest.error.value ?? membersRequest.error.value)
-  const refresh = () => Promise.all([projectRequest.refresh(), membersRequest.refresh()])
+  const { error, refresh } = useRequestGroup(projectRequest, membersRequest)
   const currentMembership = computed(() => members.value?.find(member => member.user.id === currentUser.value?.id))
   const canManage = computed(() => isAdmin.value || currentMembership.value?.role === 'PROJECT_LEAD')
   const canCreateIssue = computed(() => !!currentMembership.value)

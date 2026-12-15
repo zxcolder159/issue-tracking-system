@@ -3,9 +3,11 @@ package issue.tracker.system.core.repository;
 import issue.tracker.system.core.model.Issue;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -94,4 +96,15 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             "project", "status.project", "status.lifecycle"
     })
     Optional<Issue> findById(Long id);
+
+    /**
+     * Окончательно удаляет из базы задачи, помещённые в корзину в момент
+     * {@code cutoff} или раньше.
+     *
+     * @param cutoff верхняя граница {@code deletedAt} (включительно)
+     * @return количество окончательно удалённых задач
+     */
+    @Modifying
+    @Query("delete from Issue i where i.deletedAt is not null and i.deletedAt <= :cutoff")
+    int deleteExpiredTrash(@Param("cutoff") Instant cutoff);
 }

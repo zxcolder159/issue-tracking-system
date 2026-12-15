@@ -1,3 +1,7 @@
 spring:
   application:
     name: system
+
+app:
+  trash:
+    cleanup-interval: PT1H

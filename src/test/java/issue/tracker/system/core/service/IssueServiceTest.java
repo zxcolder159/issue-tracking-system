@@ -1,6 +1,7 @@
 package issue.tracker.system.core.service;
 
 import issue.tracker.system.core.exception.ForbiddenOperationException;
+import issue.tracker.system.core.exception.NotFoundException;
 import issue.tracker.system.core.exception.RuleViolationException;
 import issue.tracker.system.core.model.Issue;
 import issue.tracker.system.core.model.Lifecycle;
@@ -23,7 +24,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -32,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -55,6 +58,9 @@ class IssueServiceTest {
     @Mock
     private ProjectRepository projectRepository;
 
+    private static final Instant NOW = Instant.parse("2026-01-15T12:00:00Z");
+    private static final Clock FIXED_CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
     private IssueService issueService;
 
     @BeforeEach
@@ -65,7 +71,7 @@ class IssueServiceTest {
         AccessService accessService = new AccessService(membershipRepository, projectRepository);
         issueService = new IssueService(
                 issueRepository, lifecycleRepository, statusRepository, transitionRepository,
-                membershipRepository, accessService);
+                membershipRepository, accessService, FIXED_CLOCK);
     }
 
     private final User developer = User.builder().id(100L).name("Dev").email("d@i.ly").password("x")
@@ -341,8 +347,8 @@ class IssueServiceTest {
                 .role(ProjectRole.DEVELOPER).build();
         Issue own = issue(devMembership, todo);
         Issue foreign = issue(foreignAuthor, todo);
-        own.setDeletedAt(Instant.now());
-        foreign.setDeletedAt(Instant.now());
+        own.setDeletedAt(NOW.minusSeconds(60));
+        foreign.setDeletedAt(NOW.minusSeconds(30));
         when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(100L, 1L))
                 .thenReturn(Optional.of(devMembership));
         when(issueRepository.findByProjectIdAndDeletedAtNotNull(1L)).thenReturn(List.of(own, foreign));
@@ -367,8 +373,8 @@ class IssueServiceTest {
     @Test
     void restore_requiresTargetStatusWhenOriginalWasDeleted() {
         Issue own = issue(devMembership, todo);
-        own.setDeletedAt(Instant.now());
-        todo.setDeletedAt(Instant.now());
+        own.setDeletedAt(NOW.minusSeconds(60));
+        todo.setDeletedAt(NOW.minusSeconds(30));
         when(issueRepository.findById(300L)).thenReturn(Optional.of(own));
         when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(100L, 1L))
                 .thenReturn(Optional.of(devMembership));
@@ -394,5 +400,57 @@ class IssueServiceTest {
         assertThatThrownBy(() -> issueService.restore(developer, 300L, null))
                 .isInstanceOf(RuleViolationException.class)
                 .hasMessageContaining("корзине");
+    }
+
+    @Test
+    void trash_excludesIssuesExpiredAfterSevenDays() {
+        Issue recent = issue(devMembership, todo);
+        recent.setId(301L);
+        recent.setDeletedAt(NOW.minus(IssueService.TRASH_RETENTION).plusSeconds(1));
+        Issue expired = issue(devMembership, todo);
+        expired.setId(302L);
+        expired.setDeletedAt(NOW.minus(IssueService.TRASH_RETENTION));
+        when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(100L, 1L))
+                .thenReturn(Optional.of(devMembership));
+        when(issueRepository.findByProjectIdAndDeletedAtNotNull(1L)).thenReturn(List.of(recent, expired));
+
+        List<Issue> visible = issueService.trash(developer, 1L);
+
+        assertThat(visible).containsExactly(recent);
+    }
+
+    @Test
+    void restore_rejectsIssueExpiredAfterSevenDays() {
+        Issue expired = issue(devMembership, todo);
+        expired.setDeletedAt(NOW.minus(IssueService.TRASH_RETENTION));
+        when(issueRepository.findById(300L)).thenReturn(Optional.of(expired));
+        when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(100L, 1L))
+                .thenReturn(Optional.of(devMembership));
+
+        assertThatThrownBy(() -> issueService.restore(developer, 300L, null))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessageContaining("7 дней");
+    }
+
+    @Test
+    void purgeExpiredTrash_deletesIssuesOlderThanSevenDays() {
+        Instant expectedCutoff = NOW.minus(IssueService.TRASH_RETENTION);
+        when(issueRepository.deleteExpiredTrash(expectedCutoff)).thenReturn(3);
+
+        int removed = issueService.purgeExpiredTrash();
+
+        assertThat(removed).isEqualTo(3);
+        verify(issueRepository).deleteExpiredTrash(expectedCutoff);
+    }
+
+    @Test
+    void findIssues_treatsBlankFilterValuesAsNull() {
+        when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(100L, 1L))
+                .thenReturn(Optional.of(devMembership));
+        when(issueRepository.findActive(1L, null, null, null, null)).thenReturn(List.of());
+
+        issueService.findIssues(developer, 1L, new IssueService.Filter(null, "   ", "", "  "));
+
+        verify(issueRepository).findActive(1L, null, null, null, null);
     }
 }

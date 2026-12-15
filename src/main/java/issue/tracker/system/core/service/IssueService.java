@@ -20,6 +20,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -39,12 +41,16 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class IssueService {
 
+    /** Срок хранения задач в корзине до окончательного удаления. */
+    public static final Duration TRASH_RETENTION = Duration.ofDays(7);
+
     private final IssueRepository issueRepository;
     private final LifecycleRepository lifecycleRepository;
     private final StatusRepository statusRepository;
     private final TransitionRepository transitionRepository;
     private final MembershipRepository membershipRepository;
     private final AccessService accessService;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public List<Status> getProjectStatuses(User actor, Long projectId) {
@@ -66,8 +72,10 @@ public class IssueService {
     public List<Issue> findIssues(User actor, Long projectId, Filter filter) {
         accessService.requireProjectAccess(actor, projectId);
         Filter f = filter == null ? Filter.none() : filter;
+        String priority = isBlank(f.priority()) ? null : f.priority().strip();
+        String type = isBlank(f.type()) ? null : f.type().strip();
         String titleSubstring = isBlank(f.titleLike()) ? null : f.titleLike().strip();
-        return issueRepository.findActive(projectId, f.assigneeUserId(), f.priority(), f.type(), titleSubstring);
+        return issueRepository.findActive(projectId, f.assigneeUserId(), priority, type, titleSubstring);
     }
 
     /**
@@ -295,7 +303,7 @@ public class IssueService {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
         accessService.requireCanEditIssue(actor, issue);
-        issue.setDeletedAt(Instant.now());
+        issue.setDeletedAt(Instant.now(clock));
         return issue;
     }
 
@@ -324,9 +332,11 @@ public class IssueService {
     @Transactional(readOnly = true)
     public List<Issue> trash(User actor, Long projectId, String titleLike) {
         ProjectRole role = accessService.requireProjectRole(actor, projectId);
+        Instant cutoff = trashCutoff();
         String query = titleLike == null || titleLike.isBlank()
                 ? null : titleLike.strip().toLowerCase(Locale.ROOT);
         return issueRepository.findByProjectIdAndDeletedAtNotNull(projectId).stream()
+                .filter(issue -> issue.getDeletedAt() != null && issue.getDeletedAt().isAfter(cutoff))
                 .filter(issue -> role == ProjectRole.PROJECT_LEAD
                         || issue.getAuthor().getUser().getId().equals(actor.getId()))
                 .filter(issue -> query == null
@@ -360,6 +370,10 @@ public class IssueService {
         if (issue.getDeletedAt() == null) {
             throw new RuleViolationException("Issue не находится в корзине");
         }
+        if (!issue.getDeletedAt().isAfter(trashCutoff())) {
+            throw new NotFoundException("Issue %d удалена окончательно по истечении 7 дней хранения в корзине"
+                    .formatted(issueId));
+        }
         if (issue.getStatus().getDeletedAt() != null) {
             if (targetStatusId == null) {
                 throw new RuleViolationException(
@@ -375,6 +389,21 @@ public class IssueService {
         }
         issue.setDeletedAt(null);
         return issue;
+    }
+
+    /**
+     * Окончательно удаляет из базы все задачи, которые лежат в корзине
+     * 7 дней и дольше.
+     *
+     * @return количество окончательно удалённых задач
+     */
+    @Transactional
+    public int purgeExpiredTrash() {
+        return issueRepository.deleteExpiredTrash(trashCutoff());
+    }
+
+    private Instant trashCutoff() {
+        return Instant.now(clock).minus(TRASH_RETENTION);
     }
 
     private Status resolveTransitionTarget(User actor, Issue issue, Long targetStatusId) {

@@ -1,6 +1,5 @@
 <script setup lang="ts">
-const projectId = Number(useRoute().params.id)
-definePageMeta({ key: route => route.path, validate: route => /^\d+$/.test(String(route.params.id)) && Number(route.params.id) > 0 })
+const { projectId } = defineProps<{ projectId: number }>()
 const { project, members, error, refresh, canManage } = useProject(projectId)
 useHead({ title: () => `Settings · ${project.value?.name ?? 'Project'}` })
 const tab = ref('general')
@@ -12,7 +11,7 @@ const tabs = [
 </script>
 
 <template lang="pug">
-main(class="mx-auto w-full max-w-5xl space-y-6 overflow-y-auto p-4 sm:p-6")
+div(class="mx-auto w-full max-w-5xl space-y-6 overflow-y-auto p-4 sm:p-6")
   u-button(
     class="self-start"
     :to="`/projects/${projectId}`"

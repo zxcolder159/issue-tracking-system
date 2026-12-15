@@ -10,8 +10,7 @@ const projectItems = computed(() => [
   projects.value.map(project => ({
     label: project.name,
     to: `/projects/${project.id}`,
-    checked: project.id === projectId.value,
-    type: 'checkbox' as const,
+    icon: project.id === projectId.value ? 'i-lucide-check' : undefined,
   })),
   ...(isAdmin.value ? [[{
     label: 'Create project',
@@ -51,10 +50,20 @@ div(class="flex h-dvh min-w-0 flex-col")
         variant="outline"
         trailing-icon="i-lucide-chevron-down"
         :disabled="!projects.length && !isAdmin"
-        :label="projectId ? `Project: ${projectName ?? 'Loading…'}` : 'Projects'"
-        :ui="{ label: 'truncate' }"
       )
-    div(class="flex min-w-0 items-center gap-2")
+        span(class="truncate")
+          span(v-if="projectId" class="hidden sm:inline") Project:
+          |  {{ projectId ? projectName ?? 'Loading…' : 'Projects' }}
+    div(class="flex shrink-0 items-center gap-2")
+      u-button(
+        v-if="projectId"
+        :to="`/projects/${projectId}/trash`"
+        color="neutral"
+        variant="outline"
+        icon="i-lucide-trash-2"
+        aria-label="Trash"
+      )
+        span(class="hidden sm:inline") Trash
       u-button(
         v-if="projectId"
         :to="`/projects/${projectId}/settings`"
@@ -69,11 +78,12 @@ div(class="flex h-dvh min-w-0 flex-col")
           class="max-w-40"
           color="neutral"
           variant="outline"
-          trailing-icon="i-lucide-chevron-down"
-          :label="currentUser?.name"
+          :aria-label="currentUser?.name"
           :loading="pending"
-          :ui="{ label: 'truncate' }"
         )
+          u-icon(class="size-5 sm:hidden" name="i-lucide-user")
+          span(class="hidden truncate sm:inline") {{ currentUser?.name }}
+          u-icon(class="hidden size-5 shrink-0 sm:block" name="i-lucide-chevron-down")
   u-alert(
     v-if="error"
     :title="error"

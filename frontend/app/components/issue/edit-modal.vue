@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import dayjs from 'dayjs'
 import { issuesApi } from '~/services/issues'
 import type { Assignee, CreateIssueInput, Issue } from '~/types/issue'
 import { createIssueFormSchema } from '~/schemas/issue'
@@ -37,10 +38,6 @@ const statusOptions = computed(() => [
 ])
 
 function toForm(issue: Issue) {
-  const date = (value: string) => {
-    const local = new Date(value)
-    return `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')}`
-  }
   return {
     projectId: issue.projectId,
     title: issue.title,
@@ -48,8 +45,8 @@ function toForm(issue: Issue) {
     type: createIssueFormSchema.shape.type.safeParse(issue.type).data,
     priority: createIssueFormSchema.shape.priority.safeParse(issue.priority).data,
     assigneeUserId: issue.assigneeUserId,
-    startDate: date(issue.startDate),
-    dueDate: date(issue.dueDate),
+    startDate: dayjs(issue.startDate).format('YYYY-MM-DD'),
+    dueDate: dayjs(issue.dueDate).format('YYYY-MM-DD'),
   }
 }
 

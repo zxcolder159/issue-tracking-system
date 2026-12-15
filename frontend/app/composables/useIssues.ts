@@ -9,11 +9,7 @@ export function useIssues(projectId: MaybeRefOrGetter<number>) {
   const issues = issuesRequest.data
   const assignees = assigneesRequest.data
   const statuses = statusesRequest.data
-  const requests = [issuesRequest, assigneesRequest, statusesRequest]
-  const loading = computed(() => requests.some(request => ['idle', 'pending'].includes(request.status.value)))
-  const requestError = computed(() => requests.find(request => request.error.value)?.error.value)
-  const error = computed(() => requestError.value ? getApiErrorMessage(requestError.value) : '')
-  const refresh = () => Promise.all(requests.map(request => request.refresh()))
+  const { loading, error, refresh } = useRequestGroup(issuesRequest, assigneesRequest, statusesRequest)
 
   async function create(input: CreateIssueInput) {
     const issue = await issuesApi.create(input)

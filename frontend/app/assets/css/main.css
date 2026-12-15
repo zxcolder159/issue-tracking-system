@@ -18,3 +18,15 @@ button:not(:disabled) { cursor: pointer; }
 ::view-transition-new(root) {
   animation: none;
 }
+
+.issue-table {
+  @apply w-full text-left text-sm whitespace-nowrap;
+}
+
+.issue-table th {
+  @apply sticky top-0 z-10 bg-muted px-4 py-3 font-medium text-muted;
+}
+
+.issue-table td {
+  @apply border-t border-default px-4 py-3;
+}

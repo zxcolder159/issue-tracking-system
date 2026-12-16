@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TableColumn } from '@nuxt/ui'
 import type { TrashedIssue } from '~/types/issue'
 import type { Status } from '~/types/workflow'
 
@@ -12,6 +13,14 @@ const { execute, error, pending } = useAction()
 const selected = ref<TrashedIssue>()
 const targetStatusId = ref<number>()
 const open = ref(false)
+
+const columns: TableColumn<TrashedIssue>[] = [
+  { accessorKey: 'title', header: 'Name' },
+  { accessorKey: 'status', header: 'Status' },
+  { id: 'deleted', header: 'Moved to trash', accessorFn: issue => formatIssueDate(issue.deletedAt) },
+  { id: 'remaining', header: 'Days left', accessorFn: issue => trashDaysLeft(issue.deletedAt) },
+  { id: 'actions', meta: { class: { td: 'text-right' } } },
+]
 
 function handleRestore(issue: TrashedIssue) {
   selected.value = issue
@@ -35,30 +44,26 @@ u-alert(
   color="error"
   :actions="[{ label: 'Refresh', onClick: () => emit('refresh') }]"
 )
-div(class="min-h-0 overflow-auto rounded-lg border border-default")
-  table(class="issue-table")
-    thead
-      tr
-        th Name
-        th Status
-        th Moved to trash
-        th Days left
-        th
-          span(class="sr-only") Actions
-    tbody
-      tr(v-for="issue in issues" :key="issue.id")
-        td(class="max-w-sm truncate font-medium" :title="issue.title") {{ issue.title }}
-        td {{ issue.status.name }}
-        td {{ formatIssueDate(issue.deletedAt) }}
-        td {{ trashDaysLeft(issue.deletedAt) }}
-        td(class="text-right")
-          u-button(
-            variant="outline"
-            icon="i-lucide-undo-2"
-            :disabled="pending"
-            :loading="pending && selected?.id === issue.id && !open"
-            @click="handleRestore(issue)"
-          ) Restore
+u-table(
+  :data="issues"
+  :columns="columns"
+  caption="Deleted issues"
+  sticky
+)
+  template(#title-cell="{ row }")
+    span(class="block max-w-[50vw] truncate font-medium text-highlighted sm:max-w-sm" :title="row.original.title") {{ row.original.title }}
+  template(#status-cell="{ row }")
+    span(class="block max-w-48 truncate" :title="row.original.status.name") {{ row.original.status.name }}
+  template(#actions-header)
+    span(class="sr-only") Actions
+  template(#actions-cell="{ row }")
+    u-button(
+      variant="outline"
+      icon="i-lucide-undo-2"
+      :disabled="pending"
+      :loading="pending && selected?.id === row.original.id && !open"
+      @click="handleRestore(row.original)"
+    ) Restore
 u-modal(
   v-model:open="open"
   title="Restore issue"

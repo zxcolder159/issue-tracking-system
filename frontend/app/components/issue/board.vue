@@ -110,17 +110,10 @@ async function handleColumnDrop(id: number) {
   }
 }
 
-const icons: Record<string, string> = {
-  'To Do': 'i-lucide-circle-dashed',
-  'In Progress': 'i-lucide-circle-dot',
-  'In Review': 'i-lucide-circle-ellipsis',
-  'Done': 'i-lucide-circle-check',
-}
 const columns = computed(() => (pendingColumnOrder.value ?? props.statuses).map(status => ({
   id: status.id,
   title: status.name,
   status,
-  icon: icons[status.name] ?? 'i-lucide-circle',
   issues: props.issues.filter(issue => (pendingMove.value?.id === issue.id ? pendingMove.value.statusId : issue.statusId) === status.id),
 })))
 const emit = defineEmits<{ select: [issue: Issue]; addStatus: []; renameStatus: [status: Status]; deleteStatus: [status: Status] }>()

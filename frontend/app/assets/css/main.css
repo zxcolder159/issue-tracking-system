@@ -5,6 +5,12 @@
   --font-sans: Arial, Helvetica, sans-serif;
 }
 
+:root:not(.dark) {
+  --ui-primary: var(--ui-color-primary-700);
+  --ui-warning: var(--ui-color-warning-700);
+  --ui-success: var(--ui-color-success-700);
+}
+
 html, body, #__nuxt { width: 100%; min-width: 0; }
 button:not(:disabled) { cursor: pointer; }
 
@@ -17,16 +23,4 @@ button:not(:disabled) { cursor: pointer; }
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
-}
-
-.issue-table {
-  @apply w-full text-left text-sm whitespace-nowrap;
-}
-
-.issue-table th {
-  @apply sticky top-0 z-10 bg-muted px-4 py-3 font-medium text-muted;
-}
-
-.issue-table td {
-  @apply border-t border-default px-4 py-3;
 }

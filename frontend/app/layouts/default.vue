@@ -42,7 +42,7 @@ function handleLogout() {
 
 <template lang="pug">
 div(class="flex h-dvh min-w-0 flex-col")
-  header(class="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-default bg-muted px-4 py-3 sm:px-6")
+  header(class="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-primary/15 bg-primary/5 px-4 py-3 sm:px-6")
     u-dropdown-menu(:items="projectItems")
       u-button(
         class="min-w-0 max-w-64"

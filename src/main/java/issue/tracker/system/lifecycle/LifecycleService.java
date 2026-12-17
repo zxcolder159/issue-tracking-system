@@ -1,13 +1,19 @@
 package issue.tracker.system.lifecycle;
 
-import issue.tracker.system.account.User;
+import issue.tracker.system.access.AccessService;
 import issue.tracker.system.error.NotFoundException;
 import issue.tracker.system.error.RuleViolationException;
-import issue.tracker.system.issue.Issue;
-import issue.tracker.system.issue.IssueRepository;
-import issue.tracker.system.project.AccessService;
-import issue.tracker.system.project.Project;
-import issue.tracker.system.project.ProjectRole;
+import issue.tracker.system.model.Issue;
+import issue.tracker.system.model.Lifecycle;
+import issue.tracker.system.model.Project;
+import issue.tracker.system.model.ProjectRole;
+import issue.tracker.system.model.Status;
+import issue.tracker.system.model.Transition;
+import issue.tracker.system.model.User;
+import issue.tracker.system.repository.IssueRepository;
+import issue.tracker.system.repository.LifecycleRepository;
+import issue.tracker.system.repository.StatusRepository;
+import issue.tracker.system.repository.TransitionRepository;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

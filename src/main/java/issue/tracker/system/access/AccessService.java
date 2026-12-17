@@ -1,10 +1,15 @@
-package issue.tracker.system.project;
+package issue.tracker.system.access;
 
-import issue.tracker.system.account.SystemRole;
-import issue.tracker.system.account.User;
 import issue.tracker.system.error.ForbiddenOperationException;
 import issue.tracker.system.error.NotFoundException;
-import issue.tracker.system.issue.Issue;
+import issue.tracker.system.model.Issue;
+import issue.tracker.system.model.Membership;
+import issue.tracker.system.model.Project;
+import issue.tracker.system.model.ProjectRole;
+import issue.tracker.system.model.SystemRole;
+import issue.tracker.system.model.User;
+import issue.tracker.system.repository.MembershipRepository;
+import issue.tracker.system.repository.ProjectRepository;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

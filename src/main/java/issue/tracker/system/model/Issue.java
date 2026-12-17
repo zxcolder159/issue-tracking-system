@@ -1,8 +1,4 @@
-package issue.tracker.system.issue;
-
-import issue.tracker.system.lifecycle.Status;
-import issue.tracker.system.project.Membership;
-import issue.tracker.system.project.Project;
+package issue.tracker.system.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

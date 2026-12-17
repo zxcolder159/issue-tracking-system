@@ -1,4 +1,4 @@
-package issue.tracker.system.project;
+package issue.tracker.system.model;
 
 /**
  * Роль пользователя внутри одного проекта. Один пользователь может иметь

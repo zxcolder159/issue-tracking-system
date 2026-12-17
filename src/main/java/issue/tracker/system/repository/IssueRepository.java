@@ -1,4 +1,6 @@
-package issue.tracker.system.issue;
+package issue.tracker.system.repository;
+
+import issue.tracker.system.model.Issue;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;

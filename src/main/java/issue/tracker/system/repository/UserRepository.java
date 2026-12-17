@@ -1,4 +1,6 @@
-package issue.tracker.system.account;
+package issue.tracker.system.repository;
+
+import issue.tracker.system.model.User;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;

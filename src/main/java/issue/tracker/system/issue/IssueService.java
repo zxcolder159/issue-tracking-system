@@ -1,20 +1,22 @@
 package issue.tracker.system.issue;
 
-import issue.tracker.system.account.SystemRole;
-import issue.tracker.system.account.User;
+import issue.tracker.system.access.AccessService;
 import issue.tracker.system.error.ForbiddenOperationException;
 import issue.tracker.system.error.NotFoundException;
 import issue.tracker.system.error.RuleViolationException;
-import issue.tracker.system.lifecycle.Lifecycle;
-import issue.tracker.system.lifecycle.LifecycleRepository;
-import issue.tracker.system.lifecycle.Status;
-import issue.tracker.system.lifecycle.StatusRepository;
-import issue.tracker.system.lifecycle.Transition;
-import issue.tracker.system.lifecycle.TransitionRepository;
-import issue.tracker.system.project.AccessService;
-import issue.tracker.system.project.Membership;
-import issue.tracker.system.project.MembershipRepository;
-import issue.tracker.system.project.ProjectRole;
+import issue.tracker.system.model.Issue;
+import issue.tracker.system.model.Lifecycle;
+import issue.tracker.system.model.Membership;
+import issue.tracker.system.model.ProjectRole;
+import issue.tracker.system.model.Status;
+import issue.tracker.system.model.SystemRole;
+import issue.tracker.system.model.Transition;
+import issue.tracker.system.model.User;
+import issue.tracker.system.repository.IssueRepository;
+import issue.tracker.system.repository.LifecycleRepository;
+import issue.tracker.system.repository.MembershipRepository;
+import issue.tracker.system.repository.StatusRepository;
+import issue.tracker.system.repository.TransitionRepository;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

@@ -1,6 +1,7 @@
 package issue.tracker.system.project;
 
 import issue.tracker.system.account.UserSummaryDto;
+import issue.tracker.system.model.ProjectRole;
 
 /**
  * Участие пользователя в проекте в карточке задачи и в списке исполнителей.

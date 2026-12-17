@@ -3,6 +3,9 @@ package issue.tracker.system.account;
 import issue.tracker.system.error.ConflictException;
 import issue.tracker.system.error.NotFoundException;
 import issue.tracker.system.error.RuleViolationException;
+import issue.tracker.system.model.SystemRole;
+import issue.tracker.system.model.User;
+import issue.tracker.system.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;

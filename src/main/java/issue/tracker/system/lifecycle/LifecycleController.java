@@ -1,8 +1,8 @@
 package issue.tracker.system.lifecycle;
 
-import issue.tracker.system.account.User;
-import issue.tracker.system.issue.IssueMapper;
-import issue.tracker.system.project.ProjectRole;
+import issue.tracker.system.model.ProjectRole;
+import issue.tracker.system.model.Transition;
+import issue.tracker.system.model.User;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -27,13 +27,12 @@ import java.util.Set;
 public class LifecycleController {
 
     private final LifecycleService lifecycle;
-    private final IssueMapper mapper;
 
     @GetMapping("/lifecycle")
     public WorkflowResponse getWorkflow(@AuthenticationPrincipal(expression = "actor") User actor,
                                         @PathVariable Long projectId) {
         var workflow = lifecycle.getWorkflow(actor, projectId);
-        return new WorkflowResponse(mapper.toStatusDtos(workflow.statuses()),
+        return new WorkflowResponse(workflow.statuses().stream().map(StatusDto::of).toList(),
                 workflow.transitions().stream().map(TransitionResponse::of).toList());
     }
 
@@ -41,7 +40,7 @@ public class LifecycleController {
     @ResponseStatus(HttpStatus.CREATED)
     public StatusDto createStatus(@AuthenticationPrincipal(expression = "actor") User actor,
                                   @PathVariable Long projectId, @RequestBody CreateStatus request) {
-        return mapper.toStatusDto(lifecycle.createStatus(actor, projectId, request.name(),
+        return StatusDto.of(lifecycle.createStatus(actor, projectId, request.name(),
                 request.connectToStatusIds(), request.allowedRoles()));
     }
 
@@ -49,13 +48,13 @@ public class LifecycleController {
     public StatusDto renameStatus(@AuthenticationPrincipal(expression = "actor") User actor,
                                   @PathVariable Long projectId, @PathVariable Long statusId,
                                   @RequestBody RenameStatus request) {
-        return mapper.toStatusDto(lifecycle.renameStatus(actor, projectId, statusId, request.name()));
+        return StatusDto.of(lifecycle.renameStatus(actor, projectId, statusId, request.name()));
     }
 
     @PutMapping("/statuses/order")
     public List<StatusDto> reorderStatuses(@AuthenticationPrincipal(expression = "actor") User actor,
                                           @PathVariable Long projectId, @RequestBody ReorderStatuses request) {
-        return mapper.toStatusDtos(lifecycle.reorderStatuses(actor, projectId, request.statusIds()));
+        return lifecycle.reorderStatuses(actor, projectId, request.statusIds()).stream().map(StatusDto::of).toList();
     }
 
     @DeleteMapping("/statuses/{statusId}")

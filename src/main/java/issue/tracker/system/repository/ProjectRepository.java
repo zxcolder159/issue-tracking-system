@@ -1,4 +1,6 @@
-package issue.tracker.system.project;
+package issue.tracker.system.repository;
+
+import issue.tracker.system.model.Project;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;

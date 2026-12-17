@@ -1,12 +1,18 @@
 package issue.tracker.system.project;
 
-import issue.tracker.system.account.SystemRole;
-import issue.tracker.system.account.User;
-import issue.tracker.system.account.UserRepository;
+import issue.tracker.system.access.AccessService;
 import issue.tracker.system.error.ConflictException;
 import issue.tracker.system.error.NotFoundException;
 import issue.tracker.system.error.RuleViolationException;
 import issue.tracker.system.lifecycle.LifecycleService;
+import issue.tracker.system.model.Membership;
+import issue.tracker.system.model.Project;
+import issue.tracker.system.model.ProjectRole;
+import issue.tracker.system.model.SystemRole;
+import issue.tracker.system.model.User;
+import issue.tracker.system.repository.MembershipRepository;
+import issue.tracker.system.repository.ProjectRepository;
+import issue.tracker.system.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;

@@ -1,5 +1,9 @@
 package issue.tracker.system.account;
 
+import issue.tracker.system.model.SystemRole;
+import issue.tracker.system.model.User;
+import issue.tracker.system.repository.UserRepository;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;

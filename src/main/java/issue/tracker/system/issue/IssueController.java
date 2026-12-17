@@ -1,8 +1,8 @@
 package issue.tracker.system.issue;
 
-import issue.tracker.system.account.User;
 import issue.tracker.system.account.UserSummaryDto;
 import issue.tracker.system.lifecycle.StatusDto;
+import issue.tracker.system.model.User;
 import issue.tracker.system.project.MembershipDto;
 
 import lombok.RequiredArgsConstructor;

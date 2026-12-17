@@ -1,6 +1,8 @@
 package issue.tracker.system.account;
 
 import issue.tracker.system.account.AccountSecurity.AccountPrincipal;
+import issue.tracker.system.model.SystemRole;
+import issue.tracker.system.model.User;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

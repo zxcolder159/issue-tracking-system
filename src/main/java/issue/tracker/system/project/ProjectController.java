@@ -1,7 +1,6 @@
 package issue.tracker.system.project;
 
 import issue.tracker.system.account.User;
-import issue.tracker.system.issue.IssueMapper;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -25,29 +24,28 @@ import java.util.List;
 public class ProjectController {
 
     private final ProjectService projects;
-    private final IssueMapper mapper;
 
     @GetMapping("/projects")
     public List<ProjectDto> list(@AuthenticationPrincipal(expression = "actor") User actor) {
-        return projects.list(actor).stream().map(mapper::toProjectDto).toList();
+        return projects.list(actor).stream().map(ProjectDto::of).toList();
     }
 
     @GetMapping("/projects/{projectId}")
     public ProjectDto get(@AuthenticationPrincipal(expression = "actor") User actor, @PathVariable Long projectId) {
-        return mapper.toProjectDto(projects.get(actor, projectId));
+        return ProjectDto.of(projects.get(actor, projectId));
     }
 
     @PostMapping("/projects")
     @ResponseStatus(HttpStatus.CREATED)
     public ProjectDto create(@AuthenticationPrincipal(expression = "actor") User actor,
                              @RequestBody CreateProject request) {
-        return mapper.toProjectDto(projects.create(actor, request.name(), request.description(), request.leadUserId()));
+        return ProjectDto.of(projects.create(actor, request.name(), request.description(), request.leadUserId()));
     }
 
     @PutMapping("/projects/{projectId}")
     public ProjectDto update(@AuthenticationPrincipal(expression = "actor") User actor, @PathVariable Long projectId,
                              @RequestBody UpdateProject request) {
-        return mapper.toProjectDto(projects.update(actor, projectId, request.name(), request.description()));
+        return ProjectDto.of(projects.update(actor, projectId, request.name(), request.description()));
     }
 
     @DeleteMapping("/projects/{projectId}")

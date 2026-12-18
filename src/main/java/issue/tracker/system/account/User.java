@@ -1,7 +1,5 @@
 package issue.tracker.system.account;
 
-import issue.tracker.system.project.Membership;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -19,7 +17,7 @@ import lombok.Setter;
 
 /**
  * Зарегистрированный аккаунт. Глобальные права задаёт {@link #systemRole}; права
- * внутри проекта определяются {@link Membership memberships} пользователя.
+ * внутри проекта определяются участием пользователя в проекте.
  */
 @Getter
 @Setter

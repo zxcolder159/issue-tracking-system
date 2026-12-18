@@ -1,6 +1,7 @@
 package issue.tracker.system.issue;
 
 import issue.tracker.system.lifecycle.Status;
+import issue.tracker.system.lifecycle.StatusUsage;
 import issue.tracker.system.project.Membership;
 import issue.tracker.system.project.Project;
 
@@ -42,7 +43,7 @@ import java.time.Instant;
 @Table(name = "issues")
 @DynamicUpdate
 @OptimisticLocking(type = OptimisticLockType.ALL)
-public class Issue {
+public class Issue implements StatusUsage.Assignment {
 
     public static final int SHORT_TEXT_LIMIT = 255;
 

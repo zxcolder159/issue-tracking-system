@@ -1,5 +1,7 @@
 package issue.tracker.system.issue;
 
+import issue.tracker.system.lifecycle.StatusUsage;
+
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -13,7 +15,7 @@ import java.util.Optional;
  * в список и в диаграмму Ганта, issues с установленным {@code deletedAt}
  * лежат в корзине.
  */
-public interface IssueRepository extends JpaRepository<Issue, Long> {
+public interface IssueRepository extends JpaRepository<Issue, Long>, StatusUsage {
 
     /**
      * Возвращает активные (не в корзине) issues проекта для доски, списка
@@ -65,6 +67,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * @param statusId id статуса
      * @return активные issues в статусе
      */
+    @Override
     List<Issue> findByStatusIdAndDeletedAtNull(Long statusId);
 
     /**

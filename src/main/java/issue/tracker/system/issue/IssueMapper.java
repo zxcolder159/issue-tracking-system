@@ -6,7 +6,6 @@ import issue.tracker.system.lifecycle.Status;
 import issue.tracker.system.lifecycle.StatusDto;
 import issue.tracker.system.project.Membership;
 import issue.tracker.system.project.MembershipDto;
-import issue.tracker.system.project.Project;
 import issue.tracker.system.project.ProjectDto;
 
 import org.mapstruct.Mapper;
@@ -17,7 +16,8 @@ import org.mapstruct.ReportingPolicy;
 import java.util.List;
 
 /** MapStruct-маппер между HTTP-контрактом карточки задачи и типами {@link IssueService}. */
-@Mapper(componentModel = MappingConstants.ComponentModel.SPRING, unmappedTargetPolicy = ReportingPolicy.ERROR)
+@Mapper(uses = {ProjectDto.class, StatusDto.class}, componentModel = MappingConstants.ComponentModel.SPRING,
+        unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface IssueMapper {
 
     /**
@@ -69,23 +69,6 @@ public interface IssueMapper {
      * @return DTO участников в порядке исходного списка
      */
     List<MembershipDto> toMembershipDtos(List<Membership> memberships);
-
-    /**
-     * Преобразует сведения о проекте задачи.
-     *
-     * @param project проект задачи
-     * @return id, название и описание проекта
-     */
-    ProjectDto toProjectDto(Project project);
-
-    /**
-     * Преобразует статус для карточки задачи или списка допустимых переходов.
-     *
-     * @param status статус жизненного цикла
-     * @return статус с позицией колонки и id проекта
-     */
-    @Mapping(target = "projectId", source = "project.id")
-    StatusDto toStatusDto(Status status);
 
     /**
      * Преобразует список целевых статусов.

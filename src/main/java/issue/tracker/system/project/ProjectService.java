@@ -6,7 +6,6 @@ import issue.tracker.system.account.UserRepository;
 import issue.tracker.system.error.ConflictException;
 import issue.tracker.system.error.NotFoundException;
 import issue.tracker.system.error.RuleViolationException;
-import issue.tracker.system.lifecycle.LifecycleService;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -24,7 +23,7 @@ public class ProjectService {
     private final ProjectRepository projects;
     private final MembershipRepository memberships;
     private final UserRepository users;
-    private final LifecycleService lifecycle;
+    private final ProjectInitializer initializer;
     private final AccessService access;
 
     public List<Project> list(User actor) {
@@ -46,7 +45,7 @@ public class ProjectService {
                 .description(validateDescription(description))
                 .build());
         memberships.save(Membership.builder().project(project).user(lead).role(ProjectRole.PROJECT_LEAD).build());
-        lifecycle.initialize(project);
+        initializer.initialize(project);
         return project;
     }
 

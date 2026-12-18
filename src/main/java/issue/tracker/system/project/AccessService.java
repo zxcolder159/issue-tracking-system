@@ -4,7 +4,6 @@ import issue.tracker.system.account.SystemRole;
 import issue.tracker.system.account.User;
 import issue.tracker.system.error.ForbiddenOperationException;
 import issue.tracker.system.error.NotFoundException;
-import issue.tracker.system.issue.Issue;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -114,20 +113,21 @@ public class AccessService {
      * могут изменять любую issue, Developer и QA — только созданные ими.
      *
      * @param actor действующий пользователь
-     * @param issue issue, которую нужно изменить
+     * @param project проект задачи
+     * @param author автор задачи
      * @throws ForbiddenOperationException когда actor не участник проекта
      *         этой issue или не имеет прав именно на эту issue
      */
-    public void requireCanEditIssue(User actor, Issue issue) {
-        requireActive(issue.getProject());
+    public void requireCanEditIssue(User actor, Project project, Membership author) {
+        requireActive(project);
         if (actor.getSystemRole() == SystemRole.ADMIN) {
             return;
         }
-        Membership membership = requireMember(actor, issue.getProject().getId());
+        Membership membership = requireMember(actor, project.getId());
         if (membership.getRole() == ProjectRole.PROJECT_LEAD) {
             return;
         }
-        if (issue.getAuthor().getUser().getId().equals(actor.getId())) {
+        if (author.getUser().getId().equals(actor.getId())) {
             return;
         }
         throw new ForbiddenOperationException(

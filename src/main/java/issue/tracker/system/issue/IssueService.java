@@ -114,7 +114,7 @@ public class IssueService {
     @Transactional(readOnly = true)
     public List<Status> getAllowedStatuses(User actor, Long issueId) {
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue);
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
         ProjectRole role = accessService.requireProjectRole(actor, issue.getProject().getId());
         Long statusId = issue.getStatus().getId();
         Long lifecycleId = issue.getStatus().getLifecycle().getId();
@@ -206,7 +206,7 @@ public class IssueService {
     public Issue edit(User actor, Long issueId, EditCommand command) {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue);
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
         if (command == null) {
             throw new RuleViolationException("Данные для редактирования issue обязательны");
         }
@@ -273,7 +273,7 @@ public class IssueService {
     public Issue changeStatus(User actor, Long issueId, Long targetStatusId) {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue);
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
         if (targetStatusId == null) {
             throw new RuleViolationException("Целевой статус обязателен");
         }
@@ -294,7 +294,7 @@ public class IssueService {
     public Issue moveToTrash(User actor, Long issueId) {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue);
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
         issue.setDeletedAt(Instant.now());
         return issue;
     }
@@ -356,7 +356,7 @@ public class IssueService {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = issueRepository.findById(issueId)
                 .orElseThrow(() -> new NotFoundException("Issue %d не найдена".formatted(issueId)));
-        accessService.requireCanEditIssue(actor, issue);
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
         if (issue.getDeletedAt() == null) {
             throw new RuleViolationException("Issue не находится в корзине");
         }

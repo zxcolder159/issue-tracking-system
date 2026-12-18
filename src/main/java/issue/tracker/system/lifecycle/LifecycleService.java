@@ -1,19 +1,12 @@
 package issue.tracker.system.lifecycle;
 
-import issue.tracker.system.access.AccessService;
+import issue.tracker.system.account.User;
 import issue.tracker.system.error.NotFoundException;
 import issue.tracker.system.error.RuleViolationException;
-import issue.tracker.system.model.Issue;
-import issue.tracker.system.model.Lifecycle;
-import issue.tracker.system.model.Project;
-import issue.tracker.system.model.ProjectRole;
-import issue.tracker.system.model.Status;
-import issue.tracker.system.model.Transition;
-import issue.tracker.system.model.User;
-import issue.tracker.system.repository.IssueRepository;
-import issue.tracker.system.repository.LifecycleRepository;
-import issue.tracker.system.repository.StatusRepository;
-import issue.tracker.system.repository.TransitionRepository;
+import issue.tracker.system.project.AccessService;
+import issue.tracker.system.project.Project;
+import issue.tracker.system.project.ProjectInitializer;
+import issue.tracker.system.project.ProjectRole;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,17 +32,18 @@ import java.util.stream.Collectors;
  */
 @Service
 @RequiredArgsConstructor
-public class LifecycleService {
+public class LifecycleService implements ProjectInitializer {
 
     private static final List<String> DEFAULT_STATUSES = List.of("To Do", "In Progress", "In Review", "Done");
 
     private final LifecycleRepository lifecycleRepository;
     private final StatusRepository statusRepository;
     private final TransitionRepository transitionRepository;
-    private final IssueRepository issueRepository;
+    private final StatusUsage statusUsage;
     private final AccessService accessService;
 
     @Transactional
+    @Override
     public void initialize(Project project) {
         Lifecycle lifecycle = lifecycleRepository.save(Lifecycle.builder().project(project).build());
         Status previous = null;
@@ -249,7 +243,7 @@ public class LifecycleService {
         if (statuses.size() <= 1) {
             throw new RuleViolationException("Нельзя удалить единственный статус lifecycle");
         }
-        List<Issue> affected = issueRepository.findByStatusIdAndDeletedAtNull(status.getId());
+        var affected = statusUsage.findByStatusIdAndDeletedAtNull(status.getId());
         if (!affected.isEmpty()) {
             if (migrationTargetId == null) {
                 throw new RuleViolationException(

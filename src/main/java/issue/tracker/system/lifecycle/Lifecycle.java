@@ -1,4 +1,6 @@
-package issue.tracker.system.model;
+package issue.tracker.system.lifecycle;
+
+import issue.tracker.system.project.Project;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;

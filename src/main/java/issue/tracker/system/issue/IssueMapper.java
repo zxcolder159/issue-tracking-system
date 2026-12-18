@@ -1,11 +1,10 @@
 package issue.tracker.system.issue;
 
+import issue.tracker.system.account.User;
 import issue.tracker.system.account.UserSummaryDto;
+import issue.tracker.system.lifecycle.Status;
 import issue.tracker.system.lifecycle.StatusDto;
-import issue.tracker.system.model.Issue;
-import issue.tracker.system.model.Membership;
-import issue.tracker.system.model.Status;
-import issue.tracker.system.model.User;
+import issue.tracker.system.project.Membership;
 import issue.tracker.system.project.MembershipDto;
 import issue.tracker.system.project.ProjectDto;
 

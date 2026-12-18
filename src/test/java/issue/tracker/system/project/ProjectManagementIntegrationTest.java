@@ -1,8 +1,8 @@
 package issue.tracker.system.project;
 
-import issue.tracker.system.model.SystemRole;
-import issue.tracker.system.model.User;
-import issue.tracker.system.repository.UserRepository;
+import issue.tracker.system.account.SystemRole;
+import issue.tracker.system.account.User;
+import issue.tracker.system.account.UserRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

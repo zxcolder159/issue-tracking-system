@@ -1,4 +1,6 @@
-package issue.tracker.system.model;
+package issue.tracker.system.lifecycle;
+
+import issue.tracker.system.project.ProjectRole;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;

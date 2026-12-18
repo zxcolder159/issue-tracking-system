@@ -1,6 +1,4 @@
-package issue.tracker.system.repository;
-
-import issue.tracker.system.model.Lifecycle;
+package issue.tracker.system.lifecycle;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 

@@ -1,7 +1,5 @@
 package issue.tracker.system.lifecycle;
 
-import issue.tracker.system.model.Status;
-
 /**
  * Статус жизненного цикла в карточке задачи и в списке допустимых переходов.
  *

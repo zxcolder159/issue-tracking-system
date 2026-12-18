@@ -1,8 +1,7 @@
 package issue.tracker.system.lifecycle;
 
-import issue.tracker.system.model.ProjectRole;
-import issue.tracker.system.model.Transition;
-import issue.tracker.system.model.User;
+import issue.tracker.system.account.User;
+import issue.tracker.system.project.ProjectRole;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;

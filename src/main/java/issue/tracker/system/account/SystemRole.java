@@ -1,4 +1,4 @@
-package issue.tracker.system.model;
+package issue.tracker.system.account;
 
 /** Роль аккаунта в масштабе системы, не зависящая от проектов. */
 public enum SystemRole {

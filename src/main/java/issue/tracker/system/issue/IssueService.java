@@ -1,22 +1,20 @@
 package issue.tracker.system.issue;
 
-import issue.tracker.system.access.AccessService;
+import issue.tracker.system.account.SystemRole;
+import issue.tracker.system.account.User;
 import issue.tracker.system.error.ForbiddenOperationException;
 import issue.tracker.system.error.NotFoundException;
 import issue.tracker.system.error.RuleViolationException;
-import issue.tracker.system.model.Issue;
-import issue.tracker.system.model.Lifecycle;
-import issue.tracker.system.model.Membership;
-import issue.tracker.system.model.ProjectRole;
-import issue.tracker.system.model.Status;
-import issue.tracker.system.model.SystemRole;
-import issue.tracker.system.model.Transition;
-import issue.tracker.system.model.User;
-import issue.tracker.system.repository.IssueRepository;
-import issue.tracker.system.repository.LifecycleRepository;
-import issue.tracker.system.repository.MembershipRepository;
-import issue.tracker.system.repository.StatusRepository;
-import issue.tracker.system.repository.TransitionRepository;
+import issue.tracker.system.lifecycle.Lifecycle;
+import issue.tracker.system.lifecycle.LifecycleRepository;
+import issue.tracker.system.lifecycle.Status;
+import issue.tracker.system.lifecycle.StatusRepository;
+import issue.tracker.system.lifecycle.Transition;
+import issue.tracker.system.lifecycle.TransitionRepository;
+import issue.tracker.system.project.AccessService;
+import issue.tracker.system.project.Membership;
+import issue.tracker.system.project.MembershipRepository;
+import issue.tracker.system.project.ProjectRole;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -116,7 +114,7 @@ public class IssueService {
     @Transactional(readOnly = true)
     public List<Status> getAllowedStatuses(User actor, Long issueId) {
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue);
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
         ProjectRole role = accessService.requireProjectRole(actor, issue.getProject().getId());
         Long statusId = issue.getStatus().getId();
         Long lifecycleId = issue.getStatus().getLifecycle().getId();
@@ -208,7 +206,7 @@ public class IssueService {
     public Issue edit(User actor, Long issueId, EditCommand command) {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue);
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
         if (command == null) {
             throw new RuleViolationException("Данные для редактирования issue обязательны");
         }
@@ -275,7 +273,7 @@ public class IssueService {
     public Issue changeStatus(User actor, Long issueId, Long targetStatusId) {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue);
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
         if (targetStatusId == null) {
             throw new RuleViolationException("Целевой статус обязателен");
         }
@@ -296,7 +294,7 @@ public class IssueService {
     public Issue moveToTrash(User actor, Long issueId) {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue);
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
         issue.setDeletedAt(Instant.now());
         return issue;
     }
@@ -358,7 +356,7 @@ public class IssueService {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = issueRepository.findById(issueId)
                 .orElseThrow(() -> new NotFoundException("Issue %d не найдена".formatted(issueId)));
-        accessService.requireCanEditIssue(actor, issue);
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
         if (issue.getDeletedAt() == null) {
             throw new RuleViolationException("Issue не находится в корзине");
         }

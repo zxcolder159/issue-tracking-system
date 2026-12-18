@@ -1,4 +1,4 @@
-package issue.tracker.system.model;
+package issue.tracker.system.account;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -17,7 +17,7 @@ import lombok.Setter;
 
 /**
  * Зарегистрированный аккаунт. Глобальные права задаёт {@link #systemRole}; права
- * внутри проекта определяются {@link Membership memberships} пользователя.
+ * внутри проекта определяются участием пользователя в проекте.
  */
 @Getter
 @Setter

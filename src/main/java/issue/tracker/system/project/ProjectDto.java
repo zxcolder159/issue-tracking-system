@@ -1,7 +1,5 @@
 package issue.tracker.system.project;
 
-import issue.tracker.system.model.Project;
-
 /**
  * Сведения о проекте в карточке задачи.
  *

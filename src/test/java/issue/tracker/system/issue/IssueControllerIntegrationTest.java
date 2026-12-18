@@ -1,14 +1,13 @@
 package issue.tracker.system.issue;
 
-import issue.tracker.system.model.Issue;
-import issue.tracker.system.model.Lifecycle;
-import issue.tracker.system.model.Membership;
-import issue.tracker.system.model.Project;
-import issue.tracker.system.model.ProjectRole;
-import issue.tracker.system.model.Status;
-import issue.tracker.system.model.SystemRole;
-import issue.tracker.system.model.Transition;
-import issue.tracker.system.model.User;
+import issue.tracker.system.account.SystemRole;
+import issue.tracker.system.account.User;
+import issue.tracker.system.lifecycle.Lifecycle;
+import issue.tracker.system.lifecycle.Status;
+import issue.tracker.system.lifecycle.Transition;
+import issue.tracker.system.project.Membership;
+import issue.tracker.system.project.Project;
+import issue.tracker.system.project.ProjectRole;
 
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,6 +1,6 @@
 import type { CreateIssueInput } from '~/types/issue'
 import { statusSchema } from '~/schemas/workflow'
-import { assigneesSchema, createIssueSchema, issueResponseSchema } from '~/schemas/issue'
+import { assigneesSchema, createIssueSchema, issueResponseSchema, trashedIssueSchema } from '~/schemas/issue'
 
 const allowedStatusesPath = (id: number) => `/issues/${id}/statuses`
 
@@ -9,6 +9,14 @@ export const issuesApi = {
     return useFetch(() => `/projects/${toValue(projectId)}/issues`, {
       $fetch: useNuxtApp().$api, server: false, transform: issueResponseSchema.array().parse, default: () => [],
     })
+  },
+  useTrash(projectId: number) {
+    return useFetch(`/projects/${projectId}/issues/trash`, {
+      $fetch: useNuxtApp().$api, server: false, transform: trashedIssueSchema.array().parse, default: () => [],
+    })
+  },
+  restore(id: number, targetStatusId?: number) {
+    return useNuxtApp().$api(`/issues/${id}/restore`, { method: 'POST', body: { targetStatusId } })
   },
   useAssignees(projectId: MaybeRefOrGetter<number>) {
     return useFetch(() => `/projects/${toValue(projectId)}/issues/assignees`, {

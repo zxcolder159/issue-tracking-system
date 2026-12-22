@@ -8,7 +8,6 @@ const props = defineProps<{
   canReorder: boolean
   columnDroppable: boolean
   title: string
-  icon: string
   issues: Issue[]
   droppable: boolean
   moving: boolean
@@ -62,7 +61,7 @@ watch(() => props.droppable || props.columnDroppable, () => { hovering.value = f
 
 <template lang="pug">
 section(
-  class="column flex h-full w-64 shrink-0 flex-col rounded-lg border p-3 transition-colors lg:min-w-0 lg:flex-1"
+  class="column flex h-full w-64 shrink-0 flex-col rounded-lg border p-3 transition-colors lg:min-w-56 lg:flex-1"
   :aria-label="title"
   :style="{ viewTransitionName: `column-${id}` }"
   :class="dropClasses"
@@ -78,17 +77,13 @@ section(
     @dragstart.stop="emit('columnDragStart', $event)"
     @dragend.stop="emit('dragEnd')"
   )
-    div(class="flex items-center gap-2")
+    div(class="flex min-w-0 items-center gap-2")
       u-icon(
         v-if="canReorder"
         name="i-lucide-grip-vertical"
         class="shrink-0 text-dimmed"
       )
-      u-icon(
-        class="text-muted"
-        :name="icon"
-      )
-      h2(class="text-sm font-semibold") {{ title }}
+      h2(class="truncate text-sm font-semibold" :title="title") {{ title }}
       u-badge(
         color="neutral"
         variant="subtle"

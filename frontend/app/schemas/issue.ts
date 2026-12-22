@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import * as z from 'zod'
 import { issueTypes, priorities } from '~/constants/issue'
 
@@ -15,7 +16,7 @@ const issueFields = z.object({
 })
 
 const validDateRange = (issue: { startDate: string; dueDate: string }) =>
-  Date.parse(issue.dueDate) >= Date.parse(issue.startDate)
+  !dayjs(issue.dueDate).isBefore(issue.startDate)
 
 const dateRangeError = {
   path: ['dueDate'],
@@ -45,7 +46,7 @@ export const issueSchema = z.object({
 
 const namedEntitySchema = z.object({ id: z.number(), name: z.string() })
 const issueMembershipSchema = z.object({ user: namedEntitySchema })
-export const issueResponseSchema = z.object({
+const issueResponse = z.object({
   id: z.number(),
   title: z.string(),
   description: z.string().nullable(),
@@ -58,7 +59,9 @@ export const issueResponseSchema = z.object({
   project: namedEntitySchema,
   status: namedEntitySchema,
   createdAt: z.string(),
-}).transform(issue => ({
+})
+
+export const issueResponseSchema = issueResponse.transform(issue => ({
   id: issue.id,
   title: issue.title,
   description: issue.description ?? '',
@@ -76,3 +79,7 @@ export const issueResponseSchema = z.object({
 }))
 
 export const assigneesSchema = issueMembershipSchema.array().transform(members => members.map(member => member.user))
+
+export const trashedIssueSchema = issueResponse.pick({ id: true, title: true, status: true }).extend({
+  deletedAt: z.iso.datetime({ offset: true }),
+})

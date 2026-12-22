@@ -5,6 +5,12 @@
   --font-sans: Arial, Helvetica, sans-serif;
 }
 
+:root:not(.dark) {
+  --ui-primary: var(--ui-color-primary-700);
+  --ui-warning: var(--ui-color-warning-700);
+  --ui-success: var(--ui-color-success-700);
+}
+
 html, body, #__nuxt { width: 100%; min-width: 0; }
 button:not(:disabled) { cursor: pointer; }
 

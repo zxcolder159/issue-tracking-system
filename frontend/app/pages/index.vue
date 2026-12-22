@@ -9,7 +9,7 @@ watch([projectId, status], ([id, status]) => {
 </script>
 
 <template lang="pug">
-main(class="flex min-h-0 flex-1 items-center justify-center p-4 sm:p-6")
+div(class="flex min-h-0 flex-1 items-center justify-center p-4 sm:p-6")
   u-alert(
     v-if="error"
     class="max-w-lg"

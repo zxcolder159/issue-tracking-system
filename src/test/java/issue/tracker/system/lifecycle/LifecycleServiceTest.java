@@ -19,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Instant;
 import java.util.List;
@@ -28,6 +29,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -51,15 +53,17 @@ class LifecycleServiceTest {
     private MembershipRepository membershipRepository;
     @Mock
     private ProjectRepository projectRepository;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     private LifecycleService lifecycleService;
 
     @BeforeEach
     void setUp() {
-        when(projectRepository.lockForSettings(1L)).thenReturn(Optional.of(project));
+        lenient().when(projectRepository.lockForSettings(1L)).thenReturn(Optional.of(project));
         AccessService accessService = new AccessService(membershipRepository, projectRepository);
         lifecycleService = new LifecycleService(
-                lifecycleRepository, statusRepository, transitionRepository, issueRepository, accessService);
+                lifecycleRepository, statusRepository, transitionRepository, issueRepository, accessService, eventPublisher);
     }
 
     private final Project project = Project.builder().id(1L).name("Project").build();
@@ -200,5 +204,35 @@ class LifecycleServiceTest {
 
         assertThat(todo.getDeletedAt()).isNotNull();
         verify(issueRepository, never()).findByIdAndDeletedAtNull(any());
+    }
+
+    @Test
+    void previewDeleteStatus_detectsGraphDisconnectionAndIssueCount() {
+        User lead = userWithRole(ProjectRole.PROJECT_LEAD);
+        Status done = Status.builder().id(13L).name("Done").order(2).lifecycle(lifecycle).project(project).build();
+        Transition edge1 = Transition.builder().id(1L).lifecycle(lifecycle).from(todo).to(inProgress)
+                .allowRoles(Set.of(ProjectRole.PROJECT_LEAD)).build();
+        Transition edge2 = Transition.builder().id(2L).lifecycle(lifecycle).from(inProgress).to(done)
+                .allowRoles(Set.of(ProjectRole.PROJECT_LEAD)).build();
+        when(lifecycleRepository.findByProjectId(1L)).thenReturn(Optional.of(lifecycle));
+        when(statusRepository.findByIdAndDeletedAtNull(12L)).thenReturn(Optional.of(inProgress));
+        when(statusRepository.findByIdAndDeletedAtNull(13L)).thenReturn(Optional.of(done));
+        when(statusRepository.findByLifecycleIdAndDeletedAtNullOrderByOrderAscIdAsc(2L))
+                .thenReturn(List.of(todo, inProgress, done));
+        when(transitionRepository.findByLifecycleIdOrderByIdAsc(2L)).thenReturn(List.of(edge1, edge2));
+        when(issueRepository.findByStatusIdAndDeletedAtNull(12L)).thenReturn(List.of(
+                Issue.builder().id(300L).title("Bug").type("BUG").priority("HIGH")
+                        .startDate(Instant.EPOCH).dueDate(Instant.EPOCH).status(inProgress).project(project).build()));
+        when(issueRepository.findByStatusIdAndDeletedAtNull(13L)).thenReturn(List.of());
+
+        LifecycleService.StatusDeletionPreview bridgePreview = lifecycleService.previewDeleteStatus(lead, 1L, 12L);
+        assertThat(bridgePreview.canDelete()).isTrue();
+        assertThat(bridgePreview.issueCount()).isEqualTo(1);
+        assertThat(bridgePreview.disconnectsGraph()).isTrue();
+
+        LifecycleService.StatusDeletionPreview leafPreview = lifecycleService.previewDeleteStatus(lead, 1L, 13L);
+        assertThat(leafPreview.canDelete()).isTrue();
+        assertThat(leafPreview.issueCount()).isZero();
+        assertThat(leafPreview.disconnectsGraph()).isFalse();
     }
 }

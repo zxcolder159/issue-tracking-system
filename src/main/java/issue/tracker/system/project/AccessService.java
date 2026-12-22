@@ -118,7 +118,7 @@ public class AccessService {
      * @throws ForbiddenOperationException когда actor не участник проекта
      *         этой issue или не имеет прав именно на эту issue
      */
-    public void requireCanEditIssue(User actor, Project project, Membership author) {
+    public void requireCanEditIssue(User actor, Project project, User authorUser) {
         requireActive(project);
         if (actor.getSystemRole() == SystemRole.ADMIN) {
             return;
@@ -127,7 +127,7 @@ public class AccessService {
         if (membership.getRole() == ProjectRole.PROJECT_LEAD) {
             return;
         }
-        if (author.getUser().getId().equals(actor.getId())) {
+        if (authorUser != null && authorUser.getId().equals(actor.getId())) {
             return;
         }
         throw new ForbiddenOperationException(

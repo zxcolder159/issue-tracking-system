@@ -5,19 +5,24 @@ import issue.tracker.system.error.NotFoundException;
 import issue.tracker.system.error.RuleViolationException;
 import issue.tracker.system.project.AccessService;
 import issue.tracker.system.project.Project;
+import issue.tracker.system.project.ProjectChangedEvent;
 import issue.tracker.system.project.ProjectInitializer;
 import issue.tracker.system.project.ProjectRole;
-
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -41,6 +46,7 @@ public class LifecycleService implements ProjectInitializer {
     private final TransitionRepository transitionRepository;
     private final StatusUsage statusUsage;
     private final AccessService accessService;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     @Override
@@ -64,6 +70,33 @@ public class LifecycleService implements ProjectInitializer {
     }
 
     public record Workflow(List<Status> statuses, List<Transition> transitions) {
+    }
+
+    /**
+     * Предпросмотр удаления статуса (UC-20, сценарии 2a/2b/2c).
+     *
+     * @param statusId         id проверяемого статуса
+     * @param canDelete        можно ли удалить статус ({@code false}, если он единственный)
+     * @param issueCount       количество активных issues в статусе
+     * @param disconnectsGraph станут ли оставшиеся статусы несвязными после удаления
+     */
+    public record StatusDeletionPreview(Long statusId, boolean canDelete, int issueCount, boolean disconnectsGraph) {
+    }
+
+    /**
+     * UC-20 (шаг 2, сценарии 2a/2b/2c): проверяет ограничения перед удалением статуса,
+     * подсчитывает число активных issues и определяет, нарушит ли удаление связность графа lifecycle.
+     */
+    @Transactional(readOnly = true)
+    public StatusDeletionPreview previewDeleteStatus(User actor, Long projectId, Long statusId) {
+        accessService.requireLead(actor, projectId);
+        Lifecycle lifecycle = requireLifecycle(projectId);
+        Status status = requireStatusOfLifecycle(statusId, lifecycle.getId());
+        List<Status> statuses = activeStatuses(lifecycle.getId());
+        boolean canDelete = statuses.size() > 1;
+        int issueCount = statusUsage.findByStatusIdAndDeletedAtNull(status.getId()).size();
+        boolean disconnectsGraph = canDelete && wouldDisconnectGraph(lifecycle.getId(), statuses, status.getId());
+        return new StatusDeletionPreview(status.getId(), canDelete, issueCount, disconnectsGraph);
     }
 
     /**
@@ -124,6 +157,7 @@ public class LifecycleService implements ProjectInitializer {
         int nextOrder = activeStatuses(lifecycle.getId()).stream().mapToInt(Status::getOrder).max().orElse(-1) + 1;
         Status status = saveStatus(lifecycle, normalized, nextOrder);
         connected.forEach(target -> saveTransition(lifecycle, status, target, allowedRoles));
+        publishLifecycleChanged(projectId, status.getId());
         return status;
     }
 
@@ -132,6 +166,7 @@ public class LifecycleService implements ProjectInitializer {
         Lifecycle lifecycle = lockWorkflow(actor, projectId);
         Status status = requireStatusOfLifecycle(statusId, lifecycle.getId());
         status.setName(normalizeStatusName(name));
+        publishLifecycleChanged(projectId, status.getId());
         return status;
     }
 
@@ -148,6 +183,7 @@ public class LifecycleService implements ProjectInitializer {
         for (int index = 0; index < reordered.size(); index++) {
             reordered.get(index).setOrder(index);
         }
+        publishLifecycleChanged(projectId, null);
         return reordered;
     }
 
@@ -182,7 +218,9 @@ public class LifecycleService implements ProjectInitializer {
             throw new RuleViolationException(
                     "Переход между статусами «%s» и «%s» уже существует".formatted(from.getName(), to.getName()));
         }
-        return saveTransition(lifecycle, from, to, allowedRoles);
+        Transition created = saveTransition(lifecycle, from, to, allowedRoles);
+        publishLifecycleChanged(projectId, created.getId());
+        return created;
     }
 
     /**
@@ -202,6 +240,7 @@ public class LifecycleService implements ProjectInitializer {
         validateRoles(allowedRoles);
         Transition transition = requireTransitionOfProject(transitionId, projectId);
         transition.setAllowRoles(new HashSet<>(allowedRoles));
+        publishLifecycleChanged(projectId, transition.getId());
         return transition;
     }
 
@@ -218,6 +257,7 @@ public class LifecycleService implements ProjectInitializer {
         lockSettings(actor, projectId);
         Transition transition = requireTransitionOfProject(transitionId, projectId);
         transitionRepository.delete(transition);
+        publishLifecycleChanged(projectId, transitionId);
     }
 
     /**
@@ -259,6 +299,45 @@ public class LifecycleService implements ProjectInitializer {
         transitionRepository.deleteByFromId(status.getId());
         transitionRepository.deleteByToId(status.getId());
         status.setDeletedAt(Instant.now());
+        publishLifecycleChanged(projectId, status.getId());
+    }
+
+    private boolean wouldDisconnectGraph(Long lifecycleId, List<Status> activeStatuses, Long removedStatusId) {
+        Set<Long> remaining = activeStatuses.stream()
+                .map(Status::getId)
+                .filter(id -> !id.equals(removedStatusId))
+                .collect(Collectors.toSet());
+        if (remaining.size() <= 1) {
+            return false;
+        }
+        Map<Long, Set<Long>> adjacency = new HashMap<>();
+        remaining.forEach(id -> adjacency.put(id, new HashSet<>()));
+        for (Transition transition : transitionRepository.findByLifecycleIdOrderByIdAsc(lifecycleId)) {
+            Long fromId = transition.getFrom().getId();
+            Long toId = transition.getTo().getId();
+            if (remaining.contains(fromId) && remaining.contains(toId)) {
+                adjacency.get(fromId).add(toId);
+                adjacency.get(toId).add(fromId);
+            }
+        }
+        Set<Long> visited = new HashSet<>();
+        Queue<Long> queue = new ArrayDeque<>();
+        Long start = remaining.iterator().next();
+        visited.add(start);
+        queue.add(start);
+        while (!queue.isEmpty()) {
+            Long current = queue.poll();
+            for (Long neighbor : adjacency.get(current)) {
+                if (visited.add(neighbor)) {
+                    queue.add(neighbor);
+                }
+            }
+        }
+        return visited.size() < remaining.size();
+    }
+
+    private void publishLifecycleChanged(Long projectId, Long entityId) {
+        events.publishEvent(ProjectChangedEvent.of(projectId, "LIFECYCLE_UPDATED", entityId, Instant.now()));
     }
 
     private void lockSettings(User actor, Long projectId) {

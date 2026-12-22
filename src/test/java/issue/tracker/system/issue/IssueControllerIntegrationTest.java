@@ -8,7 +8,6 @@ import issue.tracker.system.lifecycle.Transition;
 import issue.tracker.system.project.Membership;
 import issue.tracker.system.project.Project;
 import issue.tracker.system.project.ProjectRole;
-
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,12 +25,14 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
@@ -75,6 +76,9 @@ class IssueControllerIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private IssueService issueService;
 
     private static final String RAW_PASSWORD = "secret";
 
@@ -511,6 +515,52 @@ class IssueControllerIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$[*].id", contains(fixture.devIssueId().intValue())));
         }
+    }
+
+    @Test
+    void listIssues_ignoresBlankFilterParams() throws Exception {
+        mockMvc.perform(get("/api/projects/{projectId}/issues", fixture.projectId())
+                        .param("priority", "   ")
+                        .param("type", "")
+                        .param("titleLike", " ")
+                        .with(httpBasic(fixture.qaEmail(), RAW_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
+    }
+
+    @Test
+    void trashAutoCleanup_hidesBlocksRestoreAndPurgesIssuesOlderThanSevenDays() throws Exception {
+        Instant now = Instant.now();
+        transactionTemplate.executeWithoutResult(status -> {
+            Issue expired = entityManager.find(Issue.class, fixture.devIssueId());
+            expired.setDeletedAt(now.minus(Duration.ofDays(7)).minusSeconds(60));
+            Issue recent = entityManager.find(Issue.class, fixture.otherDevIssueId());
+            recent.setDeletedAt(now.minus(Duration.ofDays(6)));
+            entityManager.flush();
+        });
+
+        // Просроченная задача не показывается в корзине и не восстанавливается
+        mockMvc.perform(get("/api/projects/{projectId}/issues/trash", fixture.projectId())
+                        .with(httpBasic(fixture.leadEmail(), RAW_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(fixture.otherDevIssueId()));
+
+        mockMvc.perform(post("/api/issues/{id}/restore", fixture.devIssueId())
+                        .with(httpBasic(fixture.leadEmail(), RAW_PASSWORD))
+                        .with(csrf()))
+                .andExpect(status().isNotFound());
+
+        // Плановая очистка окончательно удаляет только просроченную задачу
+        int removed = issueService.purgeExpiredTrash();
+        assertThat(removed).isEqualTo(1);
+
+        Boolean expiredStillExists = transactionTemplate.execute(status ->
+                entityManager.find(Issue.class, fixture.devIssueId()) != null);
+        Boolean recentStillExists = transactionTemplate.execute(status ->
+                entityManager.find(Issue.class, fixture.otherDevIssueId()) != null);
+        assertThat(expiredStillExists).isFalse();
+        assertThat(recentStillExists).isTrue();
     }
 
     private User persistUser(String name, String email, String encodedPassword, SystemRole role) {

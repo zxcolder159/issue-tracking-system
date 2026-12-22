@@ -2,6 +2,7 @@ package issue.tracker.system.issue;
 
 import issue.tracker.system.account.SystemRole;
 import issue.tracker.system.account.User;
+import issue.tracker.system.account.UserRepository;
 import issue.tracker.system.error.ForbiddenOperationException;
 import issue.tracker.system.error.NotFoundException;
 import issue.tracker.system.error.RuleViolationException;
@@ -14,16 +15,23 @@ import issue.tracker.system.lifecycle.TransitionRepository;
 import issue.tracker.system.project.AccessService;
 import issue.tracker.system.project.Membership;
 import issue.tracker.system.project.MembershipRepository;
+import issue.tracker.system.project.Project;
+import issue.tracker.system.project.ProjectChangedEvent;
 import issue.tracker.system.project.ProjectRole;
-
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
@@ -39,12 +47,18 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class IssueService {
 
+    /** Срок хранения задач в корзине до окончательного удаления. */
+    public static final Duration TRASH_RETENTION = Duration.ofDays(7);
+
     private final IssueRepository issueRepository;
     private final LifecycleRepository lifecycleRepository;
     private final StatusRepository statusRepository;
     private final TransitionRepository transitionRepository;
     private final MembershipRepository membershipRepository;
+    private final UserRepository userRepository;
     private final AccessService accessService;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public List<Status> getProjectStatuses(User actor, Long projectId) {
@@ -66,8 +80,10 @@ public class IssueService {
     public List<Issue> findIssues(User actor, Long projectId, Filter filter) {
         accessService.requireProjectAccess(actor, projectId);
         Filter f = filter == null ? Filter.none() : filter;
+        String priority = isBlank(f.priority()) ? null : f.priority().strip();
+        String type = isBlank(f.type()) ? null : f.type().strip();
         String titleSubstring = isBlank(f.titleLike()) ? null : f.titleLike().strip();
-        return issueRepository.findActive(projectId, f.assigneeUserId(), f.priority(), f.type(), titleSubstring);
+        return issueRepository.findActive(projectId, f.assigneeUserId(), priority, type, titleSubstring);
     }
 
     /**
@@ -114,7 +130,7 @@ public class IssueService {
     @Transactional(readOnly = true)
     public List<Status> getAllowedStatuses(User actor, Long issueId) {
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.resolveAuthorUser());
         ProjectRole role = accessService.requireProjectRole(actor, issue.getProject().getId());
         Long statusId = issue.getStatus().getId();
         Long lifecycleId = issue.getStatus().getLifecycle().getId();
@@ -152,9 +168,19 @@ public class IssueService {
         accessService.lockProjectForIssueCreation(command.projectId());
         Membership author = membershipRepository
                 .findByUserIdAndProjectIdAndDeletedAtNull(actor.getId(), command.projectId())
-                .orElseThrow(() -> new ForbiddenOperationException(actor.getSystemRole() == SystemRole.ADMIN
-                        ? "У issue обязателен автор: администратор должен состоять в проекте, чтобы создать issue"
-                        : "Пользователь не состоит в этом проекте"));
+                .orElse(null);
+        Project project;
+        User authorUser;
+        if (author != null) {
+            project = author.getProject();
+            authorUser = author.getUser();
+        } else if (actor.getSystemRole() == SystemRole.ADMIN) {
+            project = accessService.requireProjectAccess(actor, command.projectId());
+            authorUser = userRepository.findById(actor.getId())
+                    .orElseThrow(() -> new NotFoundException("Пользователь не найден"));
+        } else {
+            throw new ForbiddenOperationException("Пользователь не состоит в этом проекте");
+        }
         validateDates(command.startDate(), command.dueDate());
         if (command.title() == null || command.title().isBlank()) {
             throw new RuleViolationException("Название issue обязательно");
@@ -172,7 +198,7 @@ public class IssueService {
         if (statuses.isEmpty()) {
             throw new RuleViolationException("В проекте нет ни одного статуса — сначала настройте lifecycle");
         }
-        return issueRepository.save(Issue.builder()
+        Issue saved = issueRepository.save(Issue.builder()
                 .title(title)
                 .description(command.description())
                 .type(type)
@@ -180,10 +206,13 @@ public class IssueService {
                 .startDate(command.startDate())
                 .dueDate(command.dueDate())
                 .author(author)
+                .authorUser(authorUser)
                 .assignee(assignee)
-                .project(author.getProject())
+                .project(project)
                 .status(statuses.getFirst())
                 .build());
+        publishProjectEvent(project.getId(), "ISSUE_CREATED", saved.getId());
+        return saved;
     }
 
     /**
@@ -206,7 +235,7 @@ public class IssueService {
     public Issue edit(User actor, Long issueId, EditCommand command) {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.resolveAuthorUser());
         if (command == null) {
             throw new RuleViolationException("Данные для редактирования issue обязательны");
         }
@@ -253,7 +282,104 @@ public class IssueService {
         if (targetStatus != null) {
             issue.setStatus(targetStatus);
         }
+        publishProjectEvent(issue.getProject().getId(), "ISSUE_UPDATED", issue.getId());
         return issue;
+    }
+
+    /**
+     * UC-28: массовое изменение выбранных issues проекта.
+     * Сценарий 6a: если для части issues смена статуса запрещена правилами переходов,
+     * эти issues остаются без изменений вообще, а остальные обновляются; в результате
+     * возвращается список обновлённых задач и id пропущенных задач.
+     */
+    @Transactional
+    public BulkEditResult bulkEdit(User actor, Long projectId, BulkEditCommand command) {
+        if (command == null || command.issueIds() == null || command.issueIds().isEmpty()) {
+            throw new RuleViolationException("Выберите хотя бы одну issue");
+        }
+        if (command.issueIds().stream().anyMatch(Objects::isNull)) {
+            throw new RuleViolationException("Список issue содержит пустой идентификатор");
+        }
+        List<Long> uniqueIds = command.issueIds().stream().distinct().toList();
+
+        accessService.lockProjectForIssueCreation(projectId);
+        accessService.requireProjectAccess(actor, projectId);
+
+        String title = normalizeShortText(command.title(), "Название");
+        if (command.title() != null && title == null) {
+            throw new RuleViolationException("Название issue не может быть пустым");
+        }
+        String type = normalizeShortText(command.type(), "Type");
+        String priority = normalizeShortText(command.priority(), "Priority");
+        boolean clearAssignee = Boolean.TRUE.equals(command.clearAssignee());
+        if (clearAssignee && command.assigneeUserId() != null) {
+            throw new RuleViolationException("Нельзя одновременно назначить и снять исполнителя");
+        }
+        Membership newAssignee = command.assigneeUserId() != null
+                ? requireActiveMembership(command.assigneeUserId(), projectId)
+                : null;
+        Status requestedStatus = null;
+        if (command.targetStatusId() != null) {
+            Long lifecycleId = requireLifecycle(projectId).getId();
+            requestedStatus = statusRepository.findByIdAndDeletedAtNull(command.targetStatusId())
+                    .orElseThrow(() -> new NotFoundException("Статус %d не найден".formatted(command.targetStatusId())));
+            if (!requestedStatus.getLifecycle().getId().equals(lifecycleId)) {
+                throw new RuleViolationException("Целевой статус не принадлежит lifecycle этого проекта");
+            }
+        }
+
+        List<Issue> targetIssues = loadEditableProjectIssues(actor, projectId, uniqueIds);
+        ProjectRole role = accessService.requireProjectRole(actor, projectId);
+
+        List<Issue> updated = new ArrayList<>();
+        List<Long> skippedIds = new ArrayList<>();
+
+        for (Issue issue : targetIssues) {
+            Status targetStatus = null;
+            if (requestedStatus != null) {
+                Optional<Status> allowed = findAllowedTransitionTarget(role, issue, requestedStatus);
+                if (allowed.isEmpty()) {
+                    skippedIds.add(issue.getId());
+                    continue;
+                }
+                targetStatus = allowed.get();
+            }
+
+            Instant startDate = command.startDate() != null ? command.startDate() : issue.getStartDate();
+            Instant dueDate = command.dueDate() != null ? command.dueDate() : issue.getDueDate();
+            validateDates(startDate, dueDate);
+
+            if (title != null) {
+                issue.setTitle(title);
+            }
+            if (command.description() != null) {
+                issue.setDescription(command.description());
+            }
+            if (type != null) {
+                issue.setType(type);
+            }
+            if (priority != null) {
+                issue.setPriority(priority);
+            }
+            issue.setStartDate(startDate);
+            issue.setDueDate(dueDate);
+            if (clearAssignee) {
+                issue.setAssignee(null);
+            } else if (newAssignee != null) {
+                issue.setAssignee(newAssignee);
+            }
+            if (targetStatus != null) {
+                issue.setStatus(targetStatus);
+            }
+            updated.add(issue);
+        }
+
+        if (!updated.isEmpty()) {
+            events.publishEvent(ProjectChangedEvent.ofMany(
+                    projectId, "ISSUES_BULK_UPDATED",
+                    updated.stream().map(Issue::getId).toList(), Instant.now(clock)));
+        }
+        return new BulkEditResult(updated, skippedIds);
     }
 
     /**
@@ -273,11 +399,12 @@ public class IssueService {
     public Issue changeStatus(User actor, Long issueId, Long targetStatusId) {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.resolveAuthorUser());
         if (targetStatusId == null) {
             throw new RuleViolationException("Целевой статус обязателен");
         }
         issue.setStatus(resolveTransitionTarget(actor, issue, targetStatusId));
+        publishProjectEvent(issue.getProject().getId(), "ISSUE_STATUS_CHANGED", issue.getId());
         return issue;
     }
 
@@ -294,9 +421,34 @@ public class IssueService {
     public Issue moveToTrash(User actor, Long issueId) {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = requireActiveIssue(issueId);
-        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
-        issue.setDeletedAt(Instant.now());
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.resolveAuthorUser());
+        issue.setDeletedAt(Instant.now(clock));
+        publishProjectEvent(issue.getProject().getId(), "ISSUE_TRASHED", issue.getId());
         return issue;
+    }
+
+    /**
+     * UC-30: массовое перемещение выбранных issues проекта в корзину.
+     * Проверяет права на все выбранные задачи до внесения изменений.
+     */
+    @Transactional
+    public List<Issue> bulkMoveToTrash(User actor, Long projectId, List<Long> issueIds) {
+        if (issueIds == null || issueIds.isEmpty()) {
+            throw new RuleViolationException("Выберите хотя бы одну issue");
+        }
+        if (issueIds.stream().anyMatch(Objects::isNull)) {
+            throw new RuleViolationException("Список issue содержит пустой идентификатор");
+        }
+        List<Long> uniqueIds = issueIds.stream().distinct().toList();
+
+        accessService.lockProjectForIssueCreation(projectId);
+        accessService.requireProjectAccess(actor, projectId);
+        List<Issue> targetIssues = loadEditableProjectIssues(actor, projectId, uniqueIds);
+
+        Instant now = Instant.now(clock);
+        targetIssues.forEach(issue -> issue.setDeletedAt(now));
+        events.publishEvent(ProjectChangedEvent.ofMany(projectId, "ISSUES_BULK_TRASHED", uniqueIds, now));
+        return targetIssues;
     }
 
     /**
@@ -324,11 +476,14 @@ public class IssueService {
     @Transactional(readOnly = true)
     public List<Issue> trash(User actor, Long projectId, String titleLike) {
         ProjectRole role = accessService.requireProjectRole(actor, projectId);
+        Instant cutoff = trashCutoff();
         String query = titleLike == null || titleLike.isBlank()
                 ? null : titleLike.strip().toLowerCase(Locale.ROOT);
         return issueRepository.findByProjectIdAndDeletedAtNotNull(projectId).stream()
+                .filter(issue -> issue.getDeletedAt() != null && issue.getDeletedAt().isAfter(cutoff))
                 .filter(issue -> role == ProjectRole.PROJECT_LEAD
-                        || issue.getAuthor().getUser().getId().equals(actor.getId()))
+                        || (issue.resolveAuthorUser() != null
+                        && issue.resolveAuthorUser().getId().equals(actor.getId())))
                 .filter(issue -> query == null
                         || (issue.getTitle() != null && issue.getTitle().toLowerCase(Locale.ROOT).contains(query)))
                 .sorted(Comparator.comparing(Issue::getDeletedAt, Comparator.nullsLast(Comparator.reverseOrder()))
@@ -356,9 +511,13 @@ public class IssueService {
         accessService.lockProjectForIssueChange(issueId);
         Issue issue = issueRepository.findById(issueId)
                 .orElseThrow(() -> new NotFoundException("Issue %d не найдена".formatted(issueId)));
-        accessService.requireCanEditIssue(actor, issue.getProject(), issue.getAuthor());
+        accessService.requireCanEditIssue(actor, issue.getProject(), issue.resolveAuthorUser());
         if (issue.getDeletedAt() == null) {
             throw new RuleViolationException("Issue не находится в корзине");
+        }
+        if (!issue.getDeletedAt().isAfter(trashCutoff())) {
+            throw new NotFoundException("Issue %d удалена окончательно по истечении 7 дней хранения в корзине"
+                    .formatted(issueId));
         }
         if (issue.getStatus().getDeletedAt() != null) {
             if (targetStatusId == null) {
@@ -374,7 +533,57 @@ public class IssueService {
             issue.setStatus(target);
         }
         issue.setDeletedAt(null);
+        publishProjectEvent(issue.getProject().getId(), "ISSUE_RESTORED", issue.getId());
         return issue;
+    }
+
+    /**
+     * Окончательно удаляет из базы все задачи, которые лежат в корзине
+     * 7 дней и дольше.
+     *
+     * @return количество окончательно удалённых задач
+     */
+    @Transactional
+    public int purgeExpiredTrash() {
+        return issueRepository.deleteExpiredTrash(trashCutoff());
+    }
+
+    private List<Issue> loadEditableProjectIssues(User actor, Long projectId, List<Long> issueIds) {
+        List<Issue> loaded = new ArrayList<>(issueIds.size());
+        for (Long issueId : issueIds) {
+            Issue issue = requireActiveIssue(issueId);
+            if (!issue.getProject().getId().equals(projectId)) {
+                throw new NotFoundException("Issue %d не найдена в этом проекте".formatted(issueId));
+            }
+            accessService.requireCanEditIssue(actor, issue.getProject(), issue.resolveAuthorUser());
+            loaded.add(issue);
+        }
+        return loaded;
+    }
+
+    private Optional<Status> findAllowedTransitionTarget(ProjectRole role, Issue issue, Status target) {
+        if (target.getId().equals(issue.getStatus().getId())) {
+            return Optional.of(issue.getStatus());
+        }
+        Status from = issue.getStatus();
+        Long lifecycleId = target.getLifecycle().getId();
+        List<Transition> edge = transitionRepository
+                .findByLifecycleIdAndFromIdAndToId(lifecycleId, from.getId(), target.getId());
+        if (edge.isEmpty()) {
+            edge = transitionRepository.findByLifecycleIdAndFromIdAndToId(lifecycleId, target.getId(), from.getId());
+        }
+        if (edge.isEmpty() || !edge.getFirst().getAllowRoles().contains(role)) {
+            return Optional.empty();
+        }
+        return Optional.of(target);
+    }
+
+    private void publishProjectEvent(Long projectId, String type, Long entityId) {
+        events.publishEvent(ProjectChangedEvent.of(projectId, type, entityId, Instant.now(clock)));
+    }
+
+    private Instant trashCutoff() {
+        return Instant.now(clock).minus(TRASH_RETENTION);
     }
 
     private Status resolveTransitionTarget(User actor, Issue issue, Long targetStatusId) {
@@ -500,5 +709,19 @@ public class IssueService {
     public record EditCommand(String title, String description, String type, String priority,
                               Instant startDate, Instant dueDate, Long assigneeUserId,
                               Long targetStatusId, Boolean clearAssignee) {
+    }
+
+    /**
+     * Команда массового изменения issues (UC-28).
+     */
+    public record BulkEditCommand(List<Long> issueIds, String title, String description, String type,
+                                  String priority, Instant startDate, Instant dueDate, Long assigneeUserId,
+                                  Long targetStatusId, Boolean clearAssignee) {
+    }
+
+    /**
+     * Результат массового изменения issues (UC-28, включая сценарий 6a).
+     */
+    public record BulkEditResult(List<Issue> updated, List<Long> skippedIssueIds) {
     }
 }

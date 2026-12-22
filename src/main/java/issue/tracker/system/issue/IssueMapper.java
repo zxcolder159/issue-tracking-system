@@ -7,7 +7,7 @@ import issue.tracker.system.lifecycle.StatusDto;
 import issue.tracker.system.project.Membership;
 import issue.tracker.system.project.MembershipDto;
 import issue.tracker.system.project.ProjectDto;
-
+import issue.tracker.system.project.ProjectRole;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingConstants;
@@ -37,13 +37,31 @@ public interface IssueMapper {
      */
     IssueService.EditCommand toEditCommand(EditIssueRequest request);
 
+    IssueService.BulkEditCommand toBulkEditCommand(BulkEditIssuesRequest request);
+
     /**
      * Преобразует задачу и связанные сущности в поля карточки.
      *
      * @param issue задача, возвращённая сервисом
      * @return карточка задачи с вложенными DTO
      */
+    @Mapping(target = "author", expression = "java(toAuthorDto(issue))")
     IssueDto toIssueDto(Issue issue);
+
+    default MembershipDto toAuthorDto(Issue issue) {
+        if (issue == null) {
+            return null;
+        }
+        if (issue.getAuthor() != null) {
+            return toMembershipDto(issue.getAuthor());
+        }
+        User authorUser = issue.getAuthorUser();
+        if (authorUser == null) {
+            return null;
+        }
+        Long projectId = issue.getProject() != null ? issue.getProject().getId() : null;
+        return new MembershipDto(null, ProjectRole.PROJECT_LEAD, toUserSummaryDto(authorUser), projectId);
+    }
 
     /**
      * Преобразует список задач для отображения на доске, в списке или в корзине.

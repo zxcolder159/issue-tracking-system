@@ -4,9 +4,11 @@ import issue.tracker.system.lifecycle.StatusUsage;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,7 +31,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long>, StatusUsage
      * @return подходящие issues, упорядоченные по due date, затем по id
      */
     @EntityGraph(attributePaths = {
-            "author.user", "author.project", "assignee.user", "assignee.project", "project", "status.project"
+            "author.user", "author.project", "authorUser", "assignee.user", "assignee.project", "project", "status.project"
     })
     @Query("""
             select i from Issue i
@@ -56,7 +58,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long>, StatusUsage
      * @return issues с установленным {@code deletedAt}
      */
     @EntityGraph(attributePaths = {
-            "author.user", "author.project", "assignee.user", "assignee.project", "project", "status.project"
+            "author.user", "author.project", "authorUser", "assignee.user", "assignee.project", "project", "status.project"
     })
     List<Issue> findByProjectIdAndDeletedAtNotNull(Long projectId);
 
@@ -78,7 +80,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long>, StatusUsage
      * @return issue, пусто, когда она не найдена или лежит в корзине
      */
     @EntityGraph(attributePaths = {
-            "author.user", "author.project", "assignee.user", "assignee.project",
+            "author.user", "author.project", "authorUser", "assignee.user", "assignee.project",
             "project", "status.project", "status.lifecycle"
     })
     Optional<Issue> findByIdAndDeletedAtNull(Long id);
@@ -92,8 +94,19 @@ public interface IssueRepository extends JpaRepository<Issue, Long>, StatusUsage
      */
     @Override
     @EntityGraph(attributePaths = {
-            "author.user", "author.project", "assignee.user", "assignee.project",
+            "author.user", "author.project", "authorUser", "assignee.user", "assignee.project",
             "project", "status.project", "status.lifecycle"
     })
     Optional<Issue> findById(Long id);
+
+    /**
+     * Окончательно удаляет из базы задачи, помещённые в корзину в момент
+     * {@code cutoff} или раньше.
+     *
+     * @param cutoff верхняя граница {@code deletedAt} (включительно)
+     * @return количество окончательно удалённых задач
+     */
+    @Modifying
+    @Query("delete from Issue i where i.deletedAt is not null and i.deletedAt <= :cutoff")
+    int deleteExpiredTrash(@Param("cutoff") Instant cutoff);
 }

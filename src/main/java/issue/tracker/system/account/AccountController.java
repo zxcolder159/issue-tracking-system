@@ -31,23 +31,30 @@ public class AccountController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public AccountResponse register(@RequestBody Registration registration) {
-        return AccountResponse.of(accounts.register(registration.name(), registration.email(), registration.password()));
+    public AccountResponse register(@RequestBody Registration registration, HttpServletRequest request,
+                                    HttpServletResponse response) {
+        User created = accounts.register(registration.name(), registration.email(), registration.password());
+        establishSession(created.getEmail(), registration.password(), request, response);
+        return AccountResponse.of(created);
     }
 
     @PostMapping("/login")
     public AccountResponse login(@RequestBody Credentials credentials, HttpServletRequest request,
                                  HttpServletResponse response) {
-        var authentication = authenticationManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(
-                credentials.email(), credentials.password()));
-        var principal = (AccountPrincipal) authentication.getPrincipal();
-        AccountResponse account = AccountResponse.of(accounts.get(principal.getActor().getId()));
+        AccountPrincipal principal = establishSession(credentials.email(), credentials.password(), request, response);
+        return AccountResponse.of(accounts.get(principal.getActor().getId()));
+    }
+
+    private AccountPrincipal establishSession(String email, String password, HttpServletRequest request,
+                                              HttpServletResponse response) {
+        var authentication = authenticationManager.authenticate(
+                UsernamePasswordAuthenticationToken.unauthenticated(email, password));
         loginSessionStrategy.onAuthentication(authentication, request, response);
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         contexts.saveContext(context, request, response);
-        return account;
+        return (AccountPrincipal) authentication.getPrincipal();
     }
 
     @GetMapping("/me")

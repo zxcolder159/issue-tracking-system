@@ -4,6 +4,7 @@ const props = defineProps<{
   title: string
   description: string
   confirmLabel?: string
+  disabled?: boolean
   action: () => Promise<unknown>
 }>()
 const { error, pending, execute } = useAction()
@@ -43,6 +44,7 @@ u-modal(
     u-button(
       color="error"
       :loading="pending"
+      :disabled="disabled"
       @click="handleConfirm"
     ) {{ confirmLabel ?? 'Confirm' }}
 </template>

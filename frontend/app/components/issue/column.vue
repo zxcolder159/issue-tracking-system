@@ -108,6 +108,7 @@ section(
       v-for="issue in issues"
       :key="issue.id"
       :issue="issue"
+      :title="canEditIssue(issue) ? undefined : 'You can only move issues you created.'"
       :draggable="!moving && canEditIssue(issue)"
       :disabled="moving"
       @dragstart="emit('dragStart', $event, issue)"

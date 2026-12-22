@@ -1,8 +1,13 @@
-import { statusSchema, workflowSchema } from '~/schemas/workflow'
+import { deletionPreviewSchema, statusSchema, workflowSchema } from '~/schemas/workflow'
 import type { ProjectRole } from '~/types/project'
 import type { CreateStatusInput, CreateTransitionInput } from '~/types/workflow'
 
 export const workflowApi = {
+  useDeletionPreview(projectId: number, statusId: number) {
+    return useFetch(`/projects/${projectId}/statuses/${statusId}/delete-preview`, {
+      $fetch: useNuxtApp().$api, server: false, transform: deletionPreviewSchema.parse,
+    })
+  },
   useWorkflow(projectId: () => number) {
     return useFetch(() => `/projects/${projectId()}/lifecycle`, {
       $fetch: useNuxtApp().$api, server: false, transform: workflowSchema.parse,

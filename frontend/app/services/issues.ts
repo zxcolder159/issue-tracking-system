@@ -1,10 +1,25 @@
-import type { CreateIssueInput } from '~/types/issue'
+import type { CreateIssueInput, IssuePatch } from '~/types/issue'
 import { statusSchema } from '~/schemas/workflow'
-import { assigneesSchema, createIssueSchema, issueResponseSchema, trashedIssueSchema } from '~/schemas/issue'
+import { assigneesSchema, bulkEditResultSchema, createIssueSchema, issueResponseSchema, trashedIssueSchema } from '~/schemas/issue'
 
 const allowedStatusesPath = (id: number) => `/issues/${id}/statuses`
 
+function editBody(patch: IssuePatch) {
+  return patch.assigneeUserId === null ? { ...patch, clearAssignee: true } : patch
+}
+
 export const issuesApi = {
+  async bulkUpdate(projectId: number, issueIds: number[], patch: IssuePatch) {
+    const response = await useNuxtApp().$api(`/projects/${projectId}/issues/bulk`, {
+      method: 'PATCH', body: { issueIds, ...editBody(patch) },
+    })
+    return bulkEditResultSchema.parse(response)
+  },
+  async bulkRemove(projectId: number, issueIds: number[]) {
+    await useNuxtApp().$api(`/projects/${projectId}/issues/bulk/trash`, {
+      method: 'POST', body: { issueIds },
+    })
+  },
   useList(projectId: MaybeRefOrGetter<number>) {
     return useFetch(() => `/projects/${toValue(projectId)}/issues`, {
       $fetch: useNuxtApp().$api, server: false, transform: issueResponseSchema.array().parse, default: () => [],
@@ -33,11 +48,10 @@ export const issuesApi = {
     const response = await useNuxtApp().$api(allowedStatusesPath(id))
     return statusSchema.array().parse(response)
   },
-  async update(id: number, input: CreateIssueInput) {
-    const { projectId, ...body } = createIssueSchema.parse(input)
+  async update(id: number, patch: IssuePatch) {
     return issueResponseSchema.parse(await useNuxtApp().$api(`/issues/${id}`, {
       method: 'PATCH',
-      body: { ...body, clearAssignee: body.assigneeUserId === null },
+      body: editBody(patch),
     }))
   },
   async changeStatus(id: number, targetStatusId: number) {

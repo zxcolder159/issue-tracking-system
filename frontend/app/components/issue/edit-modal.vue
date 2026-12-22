@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import dayjs from 'dayjs'
 import { issuesApi } from '~/services/issues'
-import type { Assignee, CreateIssueInput, Issue } from '~/types/issue'
+import type { Assignee, CreateIssueInput, Issue, IssuePatch } from '~/types/issue'
 import { createIssueFormSchema } from '~/schemas/issue'
 import type { Form, FormSubmitEvent } from '@nuxt/ui'
 import type { ShallowUnwrapRef } from 'vue'
@@ -11,14 +11,14 @@ const props = defineProps<{
   canEdit: boolean
   issue: Issue
   assignees: Assignee[]
-  update: (id: number, input: CreateIssueInput) => Promise<void>
+  update: (id: number, input: IssuePatch) => Promise<void>
   remove: (id: number) => Promise<void>
-  changeStatus: (id: number, statusId: number) => Promise<void>
 }>()
 const issueForm = useTemplateRef<ShallowUnwrapRef<Form<typeof createIssueFormSchema>>>('issueForm')
 const deleteConfirmationOpen = ref(false)
 const { pending, error, execute } = useAction()
 const saving = computed(() => pending.value || (issueForm.value?.loading ?? false))
+const original = shallowRef(props.issue)
 const form = ref(toForm(props.issue))
 const selectedStatusId = ref(props.issue.statusId)
 const {
@@ -53,24 +53,18 @@ function toForm(issue: Issue) {
 watch(open, () => {
   deleteConfirmationOpen.value = false
   error.value = ''
+  original.value = props.issue
   form.value = toForm(props.issue)
   selectedStatusId.value = props.issue.statusId
   issueForm.value?.clear()
 })
 
 async function handleSubmit(event: FormSubmitEvent<CreateIssueInput>) {
-  let detailsSaved = false
-  const saved = await execute(async () => {
-    await props.update(props.issue.id, toIssueInput(event.data))
-    detailsSaved = true
-    if (selectedStatusId.value !== props.issue.statusId) {
-      await props.changeStatus(props.issue.id, selectedStatusId.value)
-    }
-    open.value = false
-  })
-  if (!saved && detailsSaved) {
-    error.value = `Issue details were saved, but the status was not changed. ${error.value}`
-  }
+  const patch = issueChanges(
+    { ...toForm(original.value), targetStatusId: original.value.statusId },
+    { ...event.data, targetStatusId: selectedStatusId.value },
+  )
+  if (!Object.keys(patch).length || await execute(() => props.update(props.issue.id, patch))) open.value = false
 }
 
 async function handleDelete() {
@@ -110,6 +104,7 @@ u-modal(
         issue-fields(
           v-model="form"
           :assignees="assignees"
+          :readonly="!canEdit"
         )
           template(#status)
             u-form-field(label="Status")

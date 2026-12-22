@@ -3,7 +3,7 @@ import { trashRetentionDays } from '~/constants/issue'
 
 const { projectId } = defineProps<{ projectId: number }>()
 useHead({ title: 'Trash · Issue Tracker' })
-const { issues, statuses, search, restore, loading, error, refresh } = useTrash(projectId)
+const { issues, statuses, search, restore, initialLoading, error, refresh } = useTrash(projectId)
 </script>
 
 <template lang="pug">
@@ -31,7 +31,7 @@ div(class="flex min-h-0 flex-1 flex-col gap-4 p-4 sm:p-6")
     color="error"
     :actions="[{ label: 'Retry', onClick: () => refresh() }]"
   )
-  u-skeleton(v-else-if="loading" class="h-48")
+  u-skeleton(v-else-if="initialLoading" class="h-48")
   p(v-else-if="!issues.length" class="py-12 text-center text-sm text-muted")
     | {{ search.trim() ? 'No matching issues.' : 'Trash is empty.' }}
   issue-trash(

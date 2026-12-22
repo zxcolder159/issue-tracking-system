@@ -11,8 +11,8 @@ export const accountApi = {
   async login(input: LoginInput) {
     return accountSchema.parse(await useNuxtApp().$api('/auth/login', { method: 'POST', body: input }))
   },
-  register(input: RegistrationInput) {
-    return useNuxtApp().$api('/auth/register', { method: 'POST', body: input })
+  async register(input: RegistrationInput) {
+    return accountSchema.parse(await useNuxtApp().$api('/auth/register', { method: 'POST', body: input }))
   },
   logout() {
     return useNuxtApp().$api('/auth/logout', { method: 'POST' })

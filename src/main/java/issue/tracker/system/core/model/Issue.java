@@ -69,10 +69,19 @@ public class Issue {
     @Column(nullable = false)
     private Instant dueDate;
 
-    /** Участие пользователя, создавшего issue; определяет права на редактирование для Developer и QA. */
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "author_id", nullable = false)
+    /**
+     * Участие пользователя, создавшего issue; определяет права на редактирование
+     * для Developer и QA. Может быть {@code null}, если задачу создал системный Admin
+     * без участия в проекте — в этом случае автор хранится в {@link #authorUser}.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "author_id")
     private Membership author;
+
+    /** Пользователь, создавший issue (заполняется для всех задач, включая созданные Admin). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "author_user_id")
+    private User authorUser;
 
     /** Участие пользователя, на которого назначен issue; необязательное. */
     @ManyToOne(fetch = FetchType.LAZY)
@@ -95,4 +104,9 @@ public class Issue {
 
     /** Признак soft delete; не null означает, что issue находится в корзине. */
     private Instant deletedAt;
+
+    /** Возвращает пользователя-автора задачи независимо от наличия у него участия в проекте. */
+    public User resolveAuthorUser() {
+        return author != null ? author.getUser() : authorUser;
+    }
 }

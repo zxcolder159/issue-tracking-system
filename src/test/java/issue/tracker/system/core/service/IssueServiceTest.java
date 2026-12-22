@@ -18,11 +18,13 @@ import issue.tracker.system.core.repository.MembershipRepository;
 import issue.tracker.system.core.repository.ProjectRepository;
 import issue.tracker.system.core.repository.StatusRepository;
 import issue.tracker.system.core.repository.TransitionRepository;
+import issue.tracker.system.core.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -57,6 +59,10 @@ class IssueServiceTest {
     private MembershipRepository membershipRepository;
     @Mock
     private ProjectRepository projectRepository;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     private static final Instant NOW = Instant.parse("2026-01-15T12:00:00Z");
     private static final Clock FIXED_CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -71,7 +77,7 @@ class IssueServiceTest {
         AccessService accessService = new AccessService(membershipRepository, projectRepository);
         issueService = new IssueService(
                 issueRepository, lifecycleRepository, statusRepository, transitionRepository,
-                membershipRepository, accessService, FIXED_CLOCK);
+                membershipRepository, userRepository, accessService, eventPublisher, FIXED_CLOCK);
     }
 
     private final User developer = User.builder().id(100L).name("Dev").email("d@i.ly").password("x")
@@ -113,17 +119,25 @@ class IssueServiceTest {
     }
 
     @Test
-    void create_explainsWhyAdminWithoutMembershipCannotAuthorIssue() {
+    void create_allowsAdminWithoutMembershipToAuthorIssue() {
         when(membershipRepository.findByUserIdAndProjectIdAndDeletedAtNull(101L, 1L))
                 .thenReturn(Optional.empty());
         User admin = User.builder().id(101L).name("Admin").email("a@i.ly").password("x")
                 .systemRole(SystemRole.ADMIN).build();
+        when(userRepository.findById(101L)).thenReturn(Optional.of(admin));
+        when(lifecycleRepository.findByProjectId(1L)).thenReturn(Optional.of(lifecycle));
+        when(statusRepository.findByLifecycleIdAndDeletedAtNullOrderByOrderAscIdAsc(2L))
+                .thenReturn(List.of(todo, done));
+        when(issueRepository.save(any(Issue.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        assertThatThrownBy(() -> issueService.create(admin, new IssueService.CreateCommand(
+        Issue created = issueService.create(admin, new IssueService.CreateCommand(
                 1L, "Fix", null, "BUG", "HIGH",
-                Instant.parse("2026-01-10T00:00:00Z"), Instant.parse("2026-01-20T00:00:00Z"), null)))
-                .isInstanceOf(ForbiddenOperationException.class)
-                .hasMessageContaining("администратор");
+                Instant.parse("2026-01-10T00:00:00Z"), Instant.parse("2026-01-20T00:00:00Z"), null));
+
+        assertThat(created.getAuthor()).isNull();
+        assertThat(created.getAuthorUser()).isEqualTo(admin);
+        assertThat(created.resolveAuthorUser()).isEqualTo(admin);
+        assertThat(created.getStatus()).isEqualTo(todo);
     }
 
     @Test

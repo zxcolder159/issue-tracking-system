@@ -60,6 +60,15 @@ public class LifecycleController {
         return mapper.toStatusDtos(lifecycle.reorderStatuses(actor, projectId, request.statusIds()));
     }
 
+    @GetMapping("/statuses/{statusId}/delete-preview")
+    public StatusDeletionPreviewResponse previewDeleteStatus(@AuthenticationPrincipal(expression = "actor") User actor,
+                                                             @PathVariable Long projectId,
+                                                             @PathVariable Long statusId) {
+        var preview = lifecycle.previewDeleteStatus(actor, projectId, statusId);
+        return new StatusDeletionPreviewResponse(preview.statusId(), preview.canDelete(),
+                preview.issueCount(), preview.disconnectsGraph());
+    }
+
     @DeleteMapping("/statuses/{statusId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteStatus(@AuthenticationPrincipal(expression = "actor") User actor,
@@ -107,6 +116,10 @@ public class LifecycleController {
     }
 
     public record WorkflowResponse(List<StatusDto> statuses, List<TransitionResponse> transitions) {
+    }
+
+    public record StatusDeletionPreviewResponse(Long statusId, boolean canDelete, int issueCount,
+                                                boolean disconnectsGraph) {
     }
 
     public record TransitionResponse(Long id, Long fromStatusId, Long toStatusId, Set<ProjectRole> allowedRoles) {

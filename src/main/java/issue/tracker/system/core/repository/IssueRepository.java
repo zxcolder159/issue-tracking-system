@@ -30,7 +30,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * @return подходящие issues, упорядоченные по due date, затем по id
      */
     @EntityGraph(attributePaths = {
-            "author.user", "author.project", "assignee.user", "assignee.project", "project", "status.project"
+            "author.user", "author.project", "authorUser", "assignee.user", "assignee.project", "project", "status.project"
     })
     @Query("""
             select i from Issue i
@@ -57,7 +57,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * @return issues с установленным {@code deletedAt}
      */
     @EntityGraph(attributePaths = {
-            "author.user", "author.project", "assignee.user", "assignee.project", "project", "status.project"
+            "author.user", "author.project", "authorUser", "assignee.user", "assignee.project", "project", "status.project"
     })
     List<Issue> findByProjectIdAndDeletedAtNotNull(Long projectId);
 
@@ -78,7 +78,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * @return issue, пусто, когда она не найдена или лежит в корзине
      */
     @EntityGraph(attributePaths = {
-            "author.user", "author.project", "assignee.user", "assignee.project",
+            "author.user", "author.project", "authorUser", "assignee.user", "assignee.project",
             "project", "status.project", "status.lifecycle"
     })
     Optional<Issue> findByIdAndDeletedAtNull(Long id);
@@ -92,7 +92,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      */
     @Override
     @EntityGraph(attributePaths = {
-            "author.user", "author.project", "assignee.user", "assignee.project",
+            "author.user", "author.project", "authorUser", "assignee.user", "assignee.project",
             "project", "status.project", "status.lifecycle"
     })
     Optional<Issue> findById(Long id);

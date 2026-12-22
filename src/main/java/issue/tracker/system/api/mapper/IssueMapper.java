@@ -1,5 +1,6 @@
 package issue.tracker.system.api.mapper;
 
+import issue.tracker.system.api.dto.BulkEditIssuesRequest;
 import issue.tracker.system.api.dto.CreateIssueRequest;
 import issue.tracker.system.api.dto.EditIssueRequest;
 import issue.tracker.system.api.dto.IssueDto;
@@ -10,6 +11,7 @@ import issue.tracker.system.api.dto.UserSummaryDto;
 import issue.tracker.system.core.model.Issue;
 import issue.tracker.system.core.model.Membership;
 import issue.tracker.system.core.model.Project;
+import issue.tracker.system.core.model.ProjectRole;
 import issue.tracker.system.core.model.Status;
 import issue.tracker.system.core.model.User;
 import issue.tracker.system.core.service.IssueService;
@@ -41,13 +43,31 @@ public interface IssueMapper {
      */
     IssueService.EditCommand toEditCommand(EditIssueRequest request);
 
+    IssueService.BulkEditCommand toBulkEditCommand(BulkEditIssuesRequest request);
+
     /**
      * Преобразует задачу и связанные сущности в поля карточки.
      *
      * @param issue задача, возвращённая сервисом
      * @return карточка задачи с вложенными DTO
      */
+    @Mapping(target = "author", expression = "java(toAuthorDto(issue))")
     IssueDto toIssueDto(Issue issue);
+
+    default MembershipDto toAuthorDto(Issue issue) {
+        if (issue == null) {
+            return null;
+        }
+        if (issue.getAuthor() != null) {
+            return toMembershipDto(issue.getAuthor());
+        }
+        User authorUser = issue.getAuthorUser();
+        if (authorUser == null) {
+            return null;
+        }
+        Long projectId = issue.getProject() != null ? issue.getProject().getId() : null;
+        return new MembershipDto(null, ProjectRole.PROJECT_LEAD, toUserSummaryDto(authorUser), projectId);
+    }
 
     /**
      * Преобразует список задач для отображения на доске, в списке или в корзине.

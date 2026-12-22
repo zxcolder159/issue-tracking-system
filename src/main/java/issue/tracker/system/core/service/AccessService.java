@@ -131,7 +131,8 @@ public class AccessService {
         if (membership.getRole() == ProjectRole.PROJECT_LEAD) {
             return;
         }
-        if (issue.getAuthor().getUser().getId().equals(actor.getId())) {
+        User authorUser = issue.resolveAuthorUser();
+        if (authorUser != null && authorUser.getId().equals(actor.getId())) {
             return;
         }
         throw new ForbiddenOperationException(

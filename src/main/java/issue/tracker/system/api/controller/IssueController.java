@@ -1,5 +1,8 @@
 package issue.tracker.system.api.controller;
 
+import issue.tracker.system.api.dto.BulkEditIssuesRequest;
+import issue.tracker.system.api.dto.BulkEditResultDto;
+import issue.tracker.system.api.dto.BulkTrashIssuesRequest;
 import issue.tracker.system.api.dto.ChangeStatusRequest;
 import issue.tracker.system.api.dto.CreateIssueRequest;
 import issue.tracker.system.api.dto.EditIssueRequest;
@@ -29,7 +32,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import java.util.List;
 
 /**
- * REST API работы с задачами для сценариев UC-21..24, UC-26..27 и UC-29..32.
+ * REST API работы с задачами для сценариев UC-21..32.
  * Spring Security передаёт контроллеру действующего пользователя, а {@link IssueService}
  * проверяет права на операции и применяет правила проекта. Доменные ошибки преобразует
  * {@link IssueExceptionHandler}.
@@ -122,6 +125,22 @@ public class IssueController {
     }
 
     /**
+     * Массово обновляет выбранные задачи проекта (UC-28). Задачи, для которых
+     * переход в целевой статус запрещён, остаются без изменений и возвращаются в {@code skippedIssueIds}.
+     */
+    @PatchMapping("/projects/{projectId}/issues/bulk")
+    public BulkEditResultDto bulkEdit(@AuthenticationPrincipal(expression = "actor") User actor,
+                                      @PathVariable Long projectId,
+                                      @RequestBody BulkEditIssuesRequest request) {
+        IssueService.BulkEditResult result = issueService.bulkEdit(
+                actor, projectId, issueMapper.toBulkEditCommand(request));
+        return new BulkEditResultDto(
+                issueMapper.toIssueDtos(result.updated()),
+                result.skippedIssueIds(),
+                result.skippedIssueIds().size());
+    }
+
+    /**
      * Переводит задачу в целевой статус по разрешённому для роли пользователя
      * двунаправленному переходу жизненного цикла (UC-29).
      *
@@ -179,6 +198,17 @@ public class IssueController {
     public IssueDto moveToTrash(@AuthenticationPrincipal(expression = "actor") User actor,
                                 @PathVariable Long issueId) {
         return issueMapper.toIssueDto(issueService.moveToTrash(actor, issueId));
+    }
+
+    /**
+     * Массово переносит выбранные задачи проекта в корзину (UC-30).
+     */
+    @PostMapping("/projects/{projectId}/issues/bulk/trash")
+    public List<IssueDto> bulkMoveToTrash(@AuthenticationPrincipal(expression = "actor") User actor,
+                                          @PathVariable Long projectId,
+                                          @RequestBody BulkTrashIssuesRequest request) {
+        List<Long> issueIds = request != null ? request.issueIds() : null;
+        return issueMapper.toIssueDtos(issueService.bulkMoveToTrash(actor, projectId, issueIds));
     }
 
     /**

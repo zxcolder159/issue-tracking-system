@@ -3,7 +3,7 @@ import type { Assignee, CreateIssueForm } from '~/types/issue'
 import { issueTypes, priorities } from '~/constants/issue'
 
 const form = defineModel<CreateIssueForm>({ required: true })
-const props = defineProps<{ assignees: Assignee[] }>()
+const props = defineProps<{ assignees: Assignee[]; readonly?: boolean }>()
 const typeOptions = [...issueTypes]
 const priorityOptions = [...priorities]
 const assigneeOptions = computed(() => [
@@ -34,13 +34,7 @@ div(class="grid gap-6 md:grid-cols-[minmax(0,1fr)_260px]")
       label="Description"
       name="description"
     )
-      u-textarea#description(
-        class="w-full"
-        v-model="form.description"
-        :rows="14"
-        placeholder="Add a description…"
-        :ui="{ base: 'resize-y' }"
-      )
+      issue-description(v-model="form.description" :readonly="readonly")
   div(class="space-y-4")
     slot(name="status")
     u-form-field(

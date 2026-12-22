@@ -23,8 +23,8 @@ export function useAuth() {
   }
 
   async function register(input: RegistrationInput) {
-    await accountApi.register(input)
-    await login({ email: input.email, password: input.password })
+    currentUser.value = await accountApi.register(input)
+    sessionLoaded.value = true
   }
 
   async function logout() {

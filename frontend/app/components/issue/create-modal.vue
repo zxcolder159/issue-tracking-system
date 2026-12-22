@@ -42,8 +42,8 @@ async function handleSubmit(event: FormSubmitEvent<CreateIssueInput>) {
   try {
     await props.create(toIssueInput(event.data))
     open.value = false
-  } catch {
-    saveError.value = 'Could not save the issue. Check your connection and try again.'
+  } catch (error) {
+    saveError.value = getApiErrorMessage(error)
   }
 }
 </script>

@@ -59,7 +59,7 @@ section(class="space-y-4")
     @created="emit('updated')"
   )
   workflow-delete-modal(
-    v-if="statusToDelete"
+    v-if="statusToDelete && deleteOpen"
     v-model:open="deleteOpen"
     :project-id="projectId"
     :status="statusToDelete"

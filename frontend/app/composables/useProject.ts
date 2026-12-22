@@ -10,7 +10,7 @@ export function useProject(projectId: number) {
   const { error, refresh } = useRequestGroup(projectRequest, membersRequest)
   const currentMembership = computed(() => members.value?.find(member => member.user.id === currentUser.value?.id))
   const canManage = computed(() => isAdmin.value || currentMembership.value?.role === 'PROJECT_LEAD')
-  const canCreateIssue = computed(() => !!currentMembership.value)
+  const canCreateIssue = computed(() => isAdmin.value || !!currentMembership.value)
 
   function canEditIssue(issue: Issue) {
     return canManage.value || issue.authorUserId === currentUser.value?.id

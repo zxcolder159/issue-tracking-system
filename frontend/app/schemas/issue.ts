@@ -32,18 +32,6 @@ export const createIssueFormSchema = issueFields.extend({
   dueDate: z.iso.date({ error: 'Choose a due date' }),
 }).refine(validDateRange, dateRangeError)
 
-export const issueSchema = z.object({
-  ...issueFields.shape,
-  id,
-  statusId: id,
-  status: z.string(),
-  type: z.string(),
-  priority: z.string(),
-  assigneeName: z.string().nullable(),
-  authorUserId: id,
-  createdAt: z.iso.datetime({ offset: true }),
-})
-
 const namedEntitySchema = z.object({ id: z.number(), name: z.string() })
 const issueMembershipSchema = z.object({ user: namedEntitySchema })
 const issueResponse = z.object({
@@ -77,6 +65,11 @@ export const issueResponseSchema = issueResponse.transform(issue => ({
   status: issue.status.name,
   createdAt: issue.createdAt,
 }))
+
+export const bulkEditResultSchema = z.object({
+  updated: issueResponseSchema.array(),
+  skippedIssueIds: id.array(),
+})
 
 export const assigneesSchema = issueMembershipSchema.array().transform(members => members.map(member => member.user))
 

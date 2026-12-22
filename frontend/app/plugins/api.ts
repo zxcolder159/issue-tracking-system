@@ -19,7 +19,7 @@ export default defineNuxtPlugin(nuxtApp => {
       }
     },
     onResponse({ request, response }) {
-      if (String(request).endsWith('/auth/login') || String(request).endsWith('/auth/logout') || response.status === 403) {
+      if (['/auth/login', '/auth/register', '/auth/logout'].some(path => String(request).endsWith(path)) || response.status === 403) {
         csrfTokenRequest = undefined
       }
     },

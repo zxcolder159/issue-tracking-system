@@ -9,8 +9,8 @@ const props = defineProps<{
   canEditIssue: (issue: Issue) => boolean
 }>()
 const {
-  issues, assignees, statuses, loading, error, refresh,
-  create, update, changeStatus, remove, allowedStatuses, reorderStatuses,
+  issues, assignees, statuses, initialLoading, error, disconnected, refresh,
+  create, update, changeStatus, remove, bulkUpdate, bulkRemove, allowedStatuses, reorderStatuses,
 } = useIssues(() => props.projectId)
 const { filters, filteredIssues } = useIssueFilters(issues)
 const views = [
@@ -42,6 +42,10 @@ function handleSelect(issue: Issue) {
   selectedId.value = issue.id
   editOpen.value = true
 }
+
+function handleWorkflowChange() {
+  if (disconnected.value) refresh()
+}
 </script>
 
 <template lang="pug">
@@ -65,9 +69,14 @@ div(class="flex min-h-0 min-w-0 flex-1 flex-col gap-4")
     u-button(
       v-if="canCreate"
       icon="i-lucide-plus"
-      :disabled="loading || !!error"
+      :disabled="initialLoading || !!error"
       @click="createOpen = true"
     ) Create issue
+  u-alert(
+    v-if="disconnected && !error"
+    title="Automatic updates interrupted"
+    color="warning"
+  )
   u-alert(
     v-if="error"
     :title="getApiErrorMessage(error)"
@@ -79,7 +88,7 @@ div(class="flex min-h-0 min-w-0 flex-1 flex-col gap-4")
     v-else-if="view === 'Board'"
     :issues="filteredIssues"
     :statuses="statuses"
-    :loading="loading"
+    :loading="initialLoading"
     :can-reorder="canManage"
     :reorder-statuses="reorderStatuses"
     :can-edit-issue="canEditIssue"
@@ -90,12 +99,17 @@ div(class="flex min-h-0 min-w-0 flex-1 flex-col gap-4")
     @rename-status="handleRenameStatus"
     @delete-status="handleDeleteStatus"
   )
-  u-skeleton(v-else-if="loading" class="h-48")
+  u-skeleton(v-else-if="initialLoading" class="h-48")
   p(v-else-if="!filteredIssues.length" class="py-12 text-center text-sm text-muted")
     | {{ issues.length ? 'No matching issues.' : 'No issues yet.' }}
   issue-list(
     v-else-if="view === 'List'"
     :issues="filteredIssues"
+    :can-edit-issue="canEditIssue"
+    :assignees="assignees"
+    :statuses="statuses"
+    :bulk-update="bulkUpdate"
+    :bulk-remove="bulkRemove"
     @select="handleSelect"
   )
   issue-gantt(
@@ -118,27 +132,27 @@ div(class="flex min-h-0 min-w-0 flex-1 flex-col gap-4")
     :assignees="assignees"
     :update="update"
     :remove="remove"
-    :change-status="changeStatus"
   )
   workflow-create-modal(
     v-if="canManage"
     v-model:open="createStatusOpen"
     :project-id="projectId"
     :statuses="statuses"
-    @created="refresh()"
+    @created="handleWorkflowChange"
   )
   template(v-if="canManage && selectedStatus")
     workflow-rename-modal(
       v-model:open="renameStatusOpen"
       :project-id="projectId"
       :status="selectedStatus"
-      @renamed="refresh()"
+      @renamed="handleWorkflowChange"
     )
     workflow-delete-modal(
+      v-if="deleteStatusOpen"
       v-model:open="deleteStatusOpen"
       :project-id="projectId"
       :status="selectedStatus"
       :statuses="statuses"
-      @deleted="refresh()"
+      @deleted="handleWorkflowChange"
     )
 </template>

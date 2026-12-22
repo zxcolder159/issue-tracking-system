@@ -13,6 +13,7 @@
   "dependencies": {
     "@nuxt/ui": "^4.13.1",
     "dayjs": "^1.11.23",
+    "markdown-it": "^15.1.0",
     "nuxt": "4.6.4",
     "tailwindcss": "^4.3.5",
     "vue": "^3.5.0",
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@iconify-json/lucide": "^1.2.159",
+    "@types/markdown-it": "^14.2.0",
     "@vue/language-plugin-pug": "^3.3.14",
     "pug": "^3.0.4",
     "typescript": "~5.9.3",
